@@ -41,6 +41,7 @@ codebase without reading every file.
   tier.js        게임 티어 (drag-and-drop tier list, member edit/delete), realtime + poll
   timetable.js   시간표 (Everytime-style weekly class grid, public view / owner edit, 겹쳐보기 overlay)
   ranks.js       랭크 (personal competitive-rank tracker: accounts, per-role ranks)
+  wiki.js        위키 (namuwiki-style group wiki: pages, history, namu-mark subset)
 /migrations      applied SQL, one file per change (record only; run via Supabase)
 style.css        all styles. Uses --app-* CSS custom properties for theming.
 ```
@@ -66,7 +67,7 @@ There is no longer any feature→feature coupling.
   are *not* active (so timers / realtime channels / listeners are torn down),
   clears `#screen`, then calls the active tab's `renderX()`.
 - Page ids → tabs: `3` dday(timer, the default landing page), `4` weight, `6`
-  tier, `9` ranks, `8` timetable (nav order; ids are not positions). Ids `0`/`1`/`2`/`5`/`7` are retired (홈/미니게임/그림판/
+  tier, `9` ranks, `8` timetable, `10` wiki (nav order; ids are not positions). Ids `0`/`1`/`2`/`5`/`7` are retired (홈/미니게임/그림판/
   자산관리/프로필, all removed) — left unused rather than renumbering
   everything.
 - Theme: **one light theme, no dark mode and no toggle.** Every colour is an
@@ -104,7 +105,8 @@ first paint is what made tab switches feel slow.
   replay and hourly token refreshes).
 - Others read the session via `getCurrentSession()` and start Google sign-in
   via `signInWithGoogle()`.
-- Tabs that render differently once signed in (시간표 `8`, 랭크 `9`) are
+- Tabs that render differently once signed in (게임 티어 `6`, 시간표 `8`, 랭크
+  `9`, 위키 `10`) are
   whitelisted in `app.js`'s `initAuth(...)` callback so they re-render on
   login/logout.
 - `profiles` and `timetable` are public to *view*; editing (your own profile
@@ -123,6 +125,7 @@ per-user.
 | tier | `tier_games` | public read; anyone (anon too) can insert (unranked) and move — anon's UPDATE is narrowed by column privileges to `tier, position`; logged-in members can also rename / re-image (full UPDATE) and delete. Images in `tier-games` bucket (anyone uploads, members delete). Realtime |
 | weight | `weight_people`, `weight_records` | public read; writes are admin/SQL only |
 | ranks | `game_accounts`, `game_rank_records` | account: `game`, `name`, `is_public`, `sort_order` (lowest = 본계). Visible if public or yours; records inherit their account's visibility, so making an account private hides its history too. Writes own only, and a record can only be filed under your own account. CHECKs encode Overwatch values (roles, tiers, division 1–5, progress 0–100; Top 500 has neither) |
+| wiki | `wiki_pages`, `wiki_revisions` | public read; members create/edit/delete pages. Saves go through the `wiki_save()` RPC (page update + revision in one transaction, refuses a stale base with `wiki_conflict`); history is append-only (no update/delete policy, cascade on page delete). Titles can't contain `[ ] | #` |
 | timetable | `timetable_courses` | public read (schedules are meant to be shared); insert/update/delete **own only** (`user_id = auth.uid()`); `days` is a `smallint[]` (multi-day courses), `start_minute`/`end_minute` step in 5s |
 
 **Kept-but-unused backends.** These tables have no frontend on this site any
@@ -180,6 +183,23 @@ alone does nothing until applied.
   (listener released in `cleanupRanks`).
 - Dates are local (`todayString()`), never `toISOString()` — UTC would file
   anything before 9am KST under the previous day.
+
+## 위키 (`features/wiki.js`)
+
+- Views live in module state (`view`): doc, edit, history, revision, recent,
+  all/search. Navigation is in-tab (`go()`), not a URL router. The open editor
+  survives tab switches so leaving mid-edit loses nothing.
+- **Markup** is a namu-mark subset rendered by building DOM nodes — never HTML
+  strings. Internal links get `href="#"` (red when the page doesn't exist),
+  external links only `http(s)`; `{{{#colour}}}` takes whitelisted names or
+  3/6-digit hex and `{{{±n}}}` sizes 1–5, anything else renders as literal
+  text. Unclosed markers fall back to text. Headings are numbered with a table
+  of contents from two headings; footnotes (nestable) list at the bottom.
+- **Saving**: `wiki_save(page_id, title, content, summary, base_updated_at,
+  revert)`. On `wiki_conflict` the editor keeps your text and offers "최신
+  버전 보기" or "내 내용으로 덮어쓰기". Revert = save an old revision's content
+  with `p_revert`. The 대문 can't be deleted from the UI.
+- Seed content for 대문 is recorded in `migrations/20261025_wiki_seed_frontpage.sql`.
 
 ## 시간표 겹쳐보기 (`features/timetable.js`)
 

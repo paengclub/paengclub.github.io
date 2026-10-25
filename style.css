@@ -2083,6 +2083,439 @@ button.rk-ov-cell:hover {
     font-weight: 800;
 }
 
+/* 위키 */
+
+.wiki-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--app-line);
+}
+
+.wiki-brand {
+    font-size: 1.05rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+}
+
+.wiki-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+}
+
+.wiki-nav-button {
+    padding: 6px 10px;
+    border: 0;
+    border-radius: var(--app-radius-sm);
+    color: var(--app-text-soft);
+    background: transparent;
+    font-size: 0.86rem;
+    font-weight: 700;
+}
+
+.wiki-nav-button:hover {
+    color: var(--app-primary);
+    background: var(--app-primary-weak);
+}
+
+.wiki-search {
+    flex: 1 1 180px;
+    max-width: 260px;
+    min-height: 36px;
+    margin-left: auto;
+    padding: 6px 12px;
+    font-size: 0.88rem;
+}
+
+.wiki-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 20px;
+    margin: 8px 0 4px;
+    color: var(--app-muted);
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.wiki-status.success {
+    color: var(--app-success);
+}
+
+.wiki-status.danger {
+    color: var(--app-danger);
+}
+
+.wiki-doc-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--app-text);
+}
+
+.wiki-title {
+    font-size: 1.7rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    word-break: keep-all;
+}
+
+.wiki-doc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.wiki-meta {
+    margin: 8px 0 18px;
+    color: var(--app-muted);
+    font-size: 0.8rem;
+    text-align: right;
+}
+
+.wiki-toc {
+    display: inline-block;
+    min-width: 200px;
+    max-width: 100%;
+    margin-bottom: 18px;
+    padding: 12px 18px;
+    border: 1px solid var(--app-line);
+    border-radius: var(--app-radius-sm);
+    background: var(--app-surface-alt);
+}
+
+.wiki-toc-title {
+    margin-bottom: 6px;
+    font-size: 0.9rem;
+    font-weight: 800;
+}
+
+.wiki-toc ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.wiki-toc li {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    font-size: 0.88rem;
+}
+
+.wiki-toc a {
+    color: var(--app-text);
+    text-decoration: none;
+}
+
+.wiki-toc a:hover {
+    color: var(--app-primary);
+}
+
+.wiki-toc-number,
+.wiki-heading-number {
+    color: var(--app-primary);
+}
+
+.wiki-content {
+    font-size: 0.96rem;
+    line-height: 1.8;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
+.wiki-content p {
+    margin: 0 0 12px;
+}
+
+.wiki-heading {
+    margin: 26px 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--app-line);
+    font-weight: 800;
+    line-height: 1.4;
+}
+
+h2.wiki-heading {
+    font-size: 1.4rem;
+}
+
+h3.wiki-heading {
+    font-size: 1.2rem;
+}
+
+h4.wiki-heading,
+h5.wiki-heading {
+    font-size: 1.05rem;
+}
+
+.wiki-link {
+    color: var(--app-primary);
+    text-decoration: none;
+}
+
+.wiki-link:hover {
+    text-decoration: underline;
+}
+
+/* a page nobody has written yet */
+.wiki-link.is-missing {
+    color: var(--app-danger);
+}
+
+.wiki-link.is-external::after {
+    content: "↗";
+    margin-left: 2px;
+    font-size: 0.8em;
+}
+
+.wiki-content del {
+    color: var(--app-muted);
+}
+
+.wiki-code {
+    padding: 1px 6px;
+    border-radius: 6px;
+    color: var(--app-text);
+    background: var(--app-surface-alt);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.86em;
+}
+
+.wiki-list {
+    margin: 0 0 12px;
+    padding-left: 22px;
+    list-style: disc;
+}
+
+.wiki-quote {
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    border-left: 4px solid var(--app-line-strong);
+    border-radius: 0 var(--app-radius-sm) var(--app-radius-sm) 0;
+    color: var(--app-text-soft);
+    background: var(--app-surface-alt);
+}
+
+.wiki-rule {
+    margin: 18px 0;
+    border: 0;
+    border-top: 1px solid var(--app-line);
+}
+
+.wiki-fn-ref a {
+    margin-left: 1px;
+    color: var(--app-primary);
+    font-size: 0.75em;
+    text-decoration: none;
+}
+
+.wiki-footnote-section {
+    margin-top: 24px;
+    padding-top: 10px;
+    border-top: 1px solid var(--app-line);
+}
+
+.wiki-footnotes {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--app-text-soft);
+    font-size: 0.84rem;
+    line-height: 1.7;
+}
+
+.wiki-fn-number {
+    color: var(--app-primary);
+}
+
+.wiki-backlinks,
+.wiki-similar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 18px;
+    font-size: 0.86rem;
+}
+
+.wiki-missing {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 18px 0;
+    padding: 18px;
+    border-radius: var(--app-radius);
+    color: var(--app-text-soft);
+    background: var(--app-surface-alt);
+}
+
+.wiki-missing strong {
+    color: var(--app-text);
+}
+
+.wiki-old-banner {
+    margin: 12px 0 18px;
+    padding: 10px 14px;
+    border-radius: var(--app-radius-sm);
+    color: #8a5a00;
+    background: #fff4dc;
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.wiki-history {
+    margin-top: 12px;
+}
+
+.wiki-history-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--app-line);
+    font-size: 0.87rem;
+}
+
+.wiki-rev {
+    min-width: 32px;
+    color: var(--app-primary);
+    font-weight: 800;
+}
+
+.wiki-history-time {
+    color: var(--app-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.wiki-history-who {
+    font-weight: 700;
+}
+
+.wiki-history-summary {
+    flex: 1 1 160px;
+    color: var(--app-text-soft);
+}
+
+.wiki-history-actions {
+    display: flex;
+    gap: 2px;
+    margin-left: auto;
+}
+
+.wiki-badge {
+    padding: 1px 8px;
+    border-radius: var(--app-radius-pill);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.wiki-badge.create {
+    color: var(--app-success);
+    background: #e8f8f1;
+}
+
+.wiki-badge.revert {
+    color: #8a5a00;
+    background: #fff4dc;
+}
+
+.wiki-deleted {
+    color: var(--app-muted);
+    text-decoration: line-through;
+}
+
+.wiki-all {
+    margin-top: 12px;
+    columns: 2 260px;
+    column-gap: 24px;
+}
+
+.wiki-all li {
+    padding: 5px 0;
+    break-inside: avoid;
+    font-size: 0.92rem;
+}
+
+.wiki-editor .wiki-doc-head {
+    margin-bottom: 14px;
+}
+
+.wiki-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 10px;
+    color: var(--app-text-soft);
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.wiki-textarea {
+    min-height: 380px;
+    margin-bottom: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.88rem;
+    line-height: 1.65;
+}
+
+.wiki-preview {
+    min-height: 380px;
+    margin-bottom: 10px;
+    padding: 16px;
+    border: 1px dashed var(--app-line-strong);
+    border-radius: 12px;
+}
+
+.wiki-editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.wiki-count {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+}
+
+.wiki-count.is-over {
+    color: var(--app-danger);
+}
+
+.wiki-cheatsheet {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-radius: var(--app-radius-sm);
+    background: var(--app-surface-alt);
+    font-size: 0.86rem;
+}
+
+.wiki-cheatsheet summary {
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.wiki-cheatsheet dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 14px;
+    margin: 12px 0 0;
+}
+
+.wiki-cheatsheet dd {
+    margin: 0;
+    color: var(--app-text-soft);
+}
+
 /* ----------------------------------------------------------------- motion */
 
 @media (prefers-reduced-motion: reduce) {
@@ -2124,6 +2557,28 @@ button.rk-ov-cell:hover {
     .nav-tabs {
         order: 3;
         flex: 1 1 100%;
+    }
+
+    /* six tabs: tighter spacing so they still fit one row at 375px */
+    .nav-tabs {
+        gap: 2px;
+    }
+
+    .nav-buttons {
+        padding: 8px 9px;
+    }
+
+    .wiki-search {
+        max-width: none;
+        margin-left: 0;
+    }
+
+    .wiki-title {
+        font-size: 1.4rem;
+    }
+
+    .wiki-cheatsheet dl {
+        grid-template-columns: 1fr;
     }
 
     .app-main {
