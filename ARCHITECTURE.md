@@ -186,6 +186,10 @@ alone does nothing until applied.
 
 ## 위키 (`features/wiki.js`)
 
+**Currently hidden**: the module, its `app.js` wiring (page id 10) and the
+database stay live, but the nav button is commented out in `index.html`.
+Restoring that one button brings the tab back.
+
 - Views live in module state (`view`): doc, edit, history, revision, recent,
   all/search. Navigation is in-tab (`go()`), not a URL router. The open editor
   survives tab switches so leaving mid-edit loses nothing.
