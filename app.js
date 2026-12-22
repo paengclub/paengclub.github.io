@@ -15,6 +15,8 @@ document.body.onload = init;
 // 3 (디데이) is the landing page. Ids 0/1/2/5/7 are retired (홈/미니게임/
 // 그림판/자산관리/프로필) — left unused rather than renumbering the rest.
 let current_rendered_page = 3;
+// the calendar keeps its month and date in the address (?tab=calendar&month=…)
+if (new URLSearchParams(location.search).get("tab") === "calendar") current_rendered_page = 11;
 
 const rankNameSet = ['일병 진급', '상병 진급', '병장 진급', '만기 전역'];
 const rankImageSet = ['PV2.jpg', 'PFC.jpg', 'CPL.jpg', 'SGT.jpg', 'GEN.svg', 'SSG.svg'];
@@ -58,7 +60,7 @@ async function init() {
     const buttonList = document.querySelectorAll('.nav-buttons');
     for (let i = 0; i < buttonList.length; i++) {
         buttonList[i].addEventListener("click", function(event) {
-            onButtonClick(event.target.id);
+            onButtonClick(event.currentTarget.id);
         });
     }
 

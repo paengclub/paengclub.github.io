@@ -18,6 +18,7 @@ Must-knows:
 - One light theme via `--app-*` CSS vars on `:root`. No dark mode, no
   Bootstrap — the stylesheet is self-contained.
 - Schema changes: add a `migrations/*.sql` record **and** apply it to Supabase.
+- Calendar date/repeat/layout logic has tests: `node --test` from the repo root.
 - Workflow: commit + push to `main-v2` right after a change (that's the deploy).
   Verify observable changes in the browser preview first. Never bust a module's
   cache with a `?v=` query (breaks `app.js ⇄ features/timer.js` identity).

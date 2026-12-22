@@ -35,6 +35,9 @@ codebase without reading every file.
   dom.js         el() element builder, svg() SVG builder
   format.js      num() (comma-tolerant), cssVar() (read a --app-* theme token)
   holidays.js    Korean public holidays 2026–2031 incl. substitutes (add a year = 3 lunar dates)
+  calendar-core.js  pure calendar logic: dates, repeats, order, lanes, time/#tag parsing
+  sheet.js       bottom sheets / dialogs / menus / confirms / toasts (one component)
+  gestures.js    touch: horizontal swipe, swipe-to-reveal, hold-to-reorder
 /features        one module per tab; each renders into #screen and cleans up
   auth.js        Google auth/session + the profile-edit screen. Owns the session.
   timer.js       디데이 (D-day / rank progress bars) — the landing tab
@@ -43,7 +46,11 @@ codebase without reading every file.
   timetable.js   시간표 (Everytime-style weekly class grid, public view / owner edit, 겹쳐보기 overlay)
   ranks.js       랭크 (personal competitive-rank tracker: accounts, per-role ranks)
   wiki.js        위키 (namuwiki-style group wiki: pages, history, namu-mark subset)
-  calendar.js    캘린더 (Planit-style calendar + to-dos: categories, #tags, follows, visibility)
+  calendar.js    캘린더 page: month grid, day panel, lists behind the ••• menu
+  calendar-data.js   its data: loading, saving, undo, who may open what
+  calendar-forms.js  its input screens: composer, date sheet, categories, sharing, follows
+/tests           `node --test` from the repo root (pure logic only, no dependencies)
+manifest.webmanifest  makes the site installable as an app (icons in /images)
 /migrations      applied SQL, one file per change (record only; run via Supabase)
 style.css        all styles. Uses --app-* CSS custom properties for theming.
 ```
@@ -58,7 +65,8 @@ Two exceptions, both intentional and pre-existing:
 - `features/timer.js` imports `current_rendered_page` from `/app.js` (a small
   circular edge; keep `app.js` at root so this keeps resolving).
 
-There is no longer any feature→feature coupling.
+There is no longer any feature→feature coupling (the three `calendar*.js` files
+are one feature).
 
 ## The app shell (`app.js`)
 
@@ -130,7 +138,7 @@ per-user.
 | wiki | `wiki_pages`, `wiki_revisions` | public read; members create/edit/delete pages. Saves go through the `wiki_save()` RPC (page update + revision in one transaction, refuses a stale base with `wiki_conflict`); history is append-only (no update/delete policy, cascade on page delete). Titles can't contain `[ ] | #` |
 | timetable | `timetable_courses` | public read (schedules are meant to be shared); insert/update/delete **own only** (`user_id = auth.uid()`); `days` is a `smallint[]` (multi-day courses), `start_minute`/`end_minute` step in 5s |
 
-| calendar | `calendars`, `calendar_follows`, `calendar_categories`, `calendar_items` | the only non-public tab data. `calendars` row = person turned it on (`visibility`, `is_active`); signed-in users see every active one, guests only 전체 공개 ones. Items are visible exactly when their category is. Writes own only; column privileges stop a follower accepting themselves |
+| calendar | `calendars`, `calendar_follows`, `calendar_categories`, `calendar_items`, `calendar_item_overrides` | the only non-public tab data. `calendars` row = person turned it on (`visibility`, `is_active`); signed-in users see every active one, guests only 전체 공개 ones. Items and overrides are readable by their owner only; everyone else goes through `calendar_feed(owner)`. Writes own only; column privileges stop a follower accepting themselves |
 
 **Kept-but-unused backends.** These tables have no frontend on this site any
 more, but were deliberately left intact (with their data) rather than dropped:
@@ -209,31 +217,53 @@ Restoring that one button brings the tab back.
   with `p_revert`. The 대문 can't be deleted from the UI.
 - Seed content for 대문 is recorded in `migrations/20261025_wiki_seed_frontpage.sql`.
 
-## 캘린더 (`features/calendar.js`)
+## 캘린더 (`features/calendar*.js`)
 
 Modelled on the Planit app's functions and layout (none of its artwork).
 
-- **Every entry is both schedule and to-do**: checkbox, one category (its
-  colour), up to 10 `#tags`, optional dates/times. No date = 언젠가. A done
-  entry stays where it is and shows a check, in the grid and the lists.
-- **Visibility is enforced by RLS, not the UI.** Levels: `public` ⊃ `members`
-  (any Google account — sign-up is open, so this is not "friends only") ⊃
-  `followers` (accepted) ⊃ `private`. A category's own level (null = same as
-  the calendar) can only *narrow* the calendar's: the stricter one wins, so
-  switching the calendar to 비공개 hides everything. Default: followers.
+- **Every entry is both schedule and to-do**: a done state, one category (its
+  colour) or none, up to 10 `#tags`, memo, checklist, optional dates/times. No
+  date = 언젠가. The month grid never shows done; the day panel does.
+- **Visibility is enforced by the database, not the UI.** Levels: `public` ⊃
+  `members` (any Google account — sign-up is open, so this is not "friends
+  only") ⊃ `followers` (accepted) ⊃ `private`. A category's own level (null =
+  same as the calendar) can only *narrow* the calendar's. Default: followers.
   `canOpen()` in the client only picks which message to show.
+- **Other people's entries come from `calendar_feed(owner)`**, which applies
+  those rules and never returns memo, checklist or done. The function that does
+  the work is `security definer`, in the unexposed `calendar_private` schema.
+- Deleting a category keeps its entries (`category_id` null); a trigger copies
+  the category's level to `calendar_items.visibility`, so nothing gets wider.
+- **Repeats** are one row (`repeat_type`, weekdays, `repeat_until`), expanded
+  on screen by `expand()`. One date's changes (done, title, memo, order,
+  deleted) are a row in `calendar_item_overrides`; null = same as the item.
 - **Follows**: request → owner accepts; either side can end it (row deleted).
 - **사용 중지** sets `is_active = false`: gone from everyone's list, data kept.
-- Activating inserts the `calendars` row; a trigger seeds four categories.
-  A category with entries can't be deleted (FK) — the UI moves them first.
 - Loaded data is dropped whenever the signed-in user changes
-  (`resetForUser()`), and a load that finishes after such a change is ignored,
-  so private entries never outlive the session that could see them.
-- Days are whole numbers (UTC day index), never local `Date`s. All of a
-  person's entries are loaded, 1000 rows per page, so tag counts are exact.
-- The month grid: day cells are full-height buttons; bars are laid over them in
-  lanes with `pointer-events: none`. Lanes past 4 (3 on phones) become "+n".
-- Not built yet: repeats, drag-to-select ranges, overlaying friends, search.
+  (`useCurrentUser()`), and a load that finishes after such a change is
+  ignored. A load that overlapped one of your own saves is repeated.
+- Days are whole numbers (UTC day index), never local `Date`s; "today" is
+  Seoul's date whatever the device's zone.
+- `draw()` rebuilds the page on every change. Elements carry `data-focus` /
+  `data-keep` keys so focus and scroll positions survive that.
+- The month grid: day cells are full-height buttons; chips are laid over them in
+  lanes with `pointer-events: none`. The month scrolls when a week overflows.
+- Not built: reminders, copying a friend's entry, statistics.
+
+## Phones and the installed app
+
+- **Below 768px** (the breakpoint in `lib/sheet.js` and the last block of
+  `style.css`) the nav tabs are a fixed bar at the bottom, 캘린더 fills the space
+  between the bars, and every sheet slides up from the bottom edge. Other tabs
+  still use the older 720px block for their own layout.
+- Installable through `manifest.webmanifest` plus the `apple-*` tags in
+  `index.html`. There is no service worker, so it needs a connection.
+- Sheets are native `<dialog>`s sized to the *visual* viewport
+  (`--view-height`), or the on-screen keyboard would cover them.
+- Keep inputs at 16px or more (iOS zooms in otherwise), touch targets at 44px,
+  and add `env(safe-area-inset-*)` to anything fixed to a screen edge.
+- Don't put `backdrop-filter`/`transform` on `.app-nav` on phones: it would
+  become the containing block of the fixed tab bar.
 
 ## 시간표 겹쳐보기 (`features/timetable.js`)
 
@@ -304,9 +334,8 @@ that every plotted point is measured data.
    so `cleanup<Name>()` can release it.
 3. `index.html`: add `<button class="nav-buttons" id="<n>">라벨</button>`.
 4. `app.js`: import the two functions, add `cleanup` call for `!= n`, and a
-   `render` call for `== n` in `myRenderFunction()`. The mobile nav scrolls
-   horizontally (`.nav-tabs { overflow-x: auto }`), so no per-tab-count CSS is
-   needed. If the tab needs to react to login/logout while it's open, add its
+   `render` call for `== n` in `myRenderFunction()`. The button needs an icon
+   for the phone tab bar, which fits about seven tabs. If the tab needs to react to login/logout while it's open, add its
    page id to the whitelist in `app.js`'s `initAuth(...)` callback.
 5. If it needs data: add tables + RLS (+ a `migrations/*.sql` record) and read
    through `/supabaseClient.js`.

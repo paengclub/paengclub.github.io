@@ -1,0 +1,810 @@
+// features/calendar-forms.js — everything in 캘린더 you type into: the composer,
+// the date sheet, and the category, visibility and follow sheets. Data goes
+// through features/calendar-data.js; the page itself is features/calendar.js.
+import { el, svg } from "/lib/dom.js";
+import { choose, closeButton, confirmSheet, openSheet, sheetHead, toast } from "/lib/sheet.js";
+import { rowGestures } from "/lib/gestures.js";
+import {
+    WEEKDAYS, clock, dayLabel, leadingTime, minuteOf, parseTags, partsOf, repeatLabel, shiftMonth, spokenTime,
+    splitTags, toDateString, toDay, today, weeksOf
+} from "/lib/calendar-core.js";
+import {
+    NO_CATEGORY, PALETTE, SAVE_ERROR, addItems, acceptFollow, calendarOf, categoriesOf, categoryOf, displayName, endFollow,
+    itemsOf, myId, orderCategories, overridesOf, pendingRequests, person, removeCategory, removeItem, saveCalendar, saveCategory,
+    saveItem, saveOccurrence, store
+} from "/features/calendar-data.js";
+
+export const VISIBILITY = {
+    public: { label: "전체 공개", hint: "로그인하지 않은 사람도 볼 수 있어요" },
+    members: { label: "로그인 사용자 공개", hint: "구글 계정으로 로그인한 누구나 볼 수 있어요" },
+    followers: { label: "팔로워 공개", hint: "내가 팔로우를 수락한 사람만 볼 수 있어요" },
+    private: { label: "비공개", hint: "나만 볼 수 있어요" }
+};
+
+// --- small pieces shared with the page ---
+
+const ICONS = {
+    calendar: ["M4 6.5h16v13H4z", "M4 10.5h16M8.5 4v4M15.5 4v4"],
+    memo: ["M7 4.5h10v15H7z", "M10 9h4M10 12.5h4M10 16h2"],
+    checklist: ["M4 7l1.5 1.5L8 6M4 16l1.5 1.5L8 15", "M11 7.5h9M11 16.5h9"],
+    tag: ["M9.5 4L7.5 20M16.5 4l-2 16M4.5 9h16M3.5 15h16"],
+    repeat: ["M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3", "M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3"],
+    trash: ["M5 7h14M9.5 7V4.5h5V7M7 7l1 12.5h8L17 7"],
+    send: ["M12 19V5M5.5 11.5L12 5l6.5 6.5"],
+    search: ["M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20"],
+    more: ["M5.5 12h.01M12 12h.01M18.5 12h.01"],
+    sort: ["M5 8h14M7.5 12.5h9M10 17h4"],
+    check: ["M5 12.5l4.5 4.5L19 7.5"],
+    lock: ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"],
+    grip: ["M5 9h14M5 15h14"],
+    dateOff: ["M4 6.5h16v13H4z", "M9.5 11l5 5M14.5 11l-5 5M8.5 4v4M15.5 4v4"]
+};
+
+export function icon(name, size = 20) {
+    return svg("svg", {
+        class: `icon icon-${name}`, viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor",
+        "stroke-width": name === "more" ? 3 : 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true"
+    }, ICONS[name].map((d) => svg("path", { d })));
+}
+
+export function avatar(id, size = "") {
+    const url = person(id)?.avatar_url;
+    return url
+        ? el("img", { class: `cal-avatar ${size}`, referrerpolicy: "no-referrer", src: url, alt: "" })
+        : el("span", { class: `cal-avatar ${size}`, "aria-hidden": "true", text: [...displayName(id).trim()][0]?.toUpperCase() || "?" });
+}
+
+export function segmented(options, value, onPick, label = "") {
+    const row = el("div", { class: "cal-segment", role: "group", "aria-label": label || null });
+    for (const [key, text] of options) {
+        row.appendChild(el("button", {
+            type: "button", class: key === value ? "active" : "", "aria-pressed": String(key === value), text,
+            onclick: () => onPick(key)
+        }));
+    }
+    return row;
+}
+
+export function failed(error) {
+    console.error(error);
+    toast(SAVE_ERROR, { danger: true });
+}
+
+function section(title, children, note = "") {
+    return el("section", { class: "cal-section" }, [el("h3", { text: title }), note ? el("p", { class: "muted-text", text: note }) : null, ...children]);
+}
+
+// An IME (한글 입력기) also uses Enter, to finish the syllable being typed.
+function onEnter(run) {
+    return (event) => {
+        if (event.key !== "Enter") return;
+        if (event.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        run(event);
+    };
+}
+
+// --- composer ---
+
+export function whenLabel(item) {
+    if (!item.start_date) return "언젠가";
+    const from = toDay(item.start_date);
+    const to = toDay(item.end_date);
+    const start = item.start_minute === null ? "" : ` ${clock(item.start_minute)}`;
+    const end = item.end_minute === null ? "" : clock(item.end_minute);
+    if (item.repeat_type) return `${repeatLabel(item)}${start}${end ? `–${end}` : ""}`;
+    if (from === to) return `${dayLabel(from, true)}${start}${end ? `–${end}` : ""}`;
+    return `${dayLabel(from, true)}${start} – ${dayLabel(to, true)}${end ? ` ${end}` : ""}`;
+}
+
+let lastCategoryId = null; // a new entry starts from the category used last
+
+// day: where the new entry goes (null = 언젠가). The category is asked first.
+export function startNewEntry(day, onSaved) {
+    const own = categoriesOf(myId());
+    if (own.length === 0) {
+        openComposer({ day, categoryId: null, onSaved });
+        return;
+    }
+    pickCategory(lastCategoryId, (categoryId) => openComposer({ day, categoryId, onSaved }));
+}
+
+function pickCategory(current, onPick, { allowNone = false } = {}) {
+    openSheet({
+        label: "카테고리 선택",
+        className: "sheet-pick",
+        draw: (body, sheet) => {
+            const own = categoriesOf(myId());
+            body.replaceChildren(
+                sheetHead("카테고리 선택", { right: el("button", { class: "text-action", type: "button", text: "편집", onclick: openCategories }) }),
+                el("div", { class: "cal-pick-grid" }, [...own, ...(allowNone || own.length === 0 ? [NO_CATEGORY] : [])].map((row) => el("button", {
+                    type: "button",
+                    class: row.id === current ? "active" : "",
+                    style: `--cat:${row.color}`,
+                    "aria-pressed": String(row.id === current),
+                    onclick: () => {
+                        sheet.close();
+                        onPick(row.id);
+                    }
+                }, [el("span", { class: "cal-dot" }), el("span", { text: row.name })])))
+            );
+        }
+    });
+}
+
+// A draft is what the composer edits. `when` is one of none / single / range /
+// repeat / multi (the date sheet's tabs).
+function draftFrom(item, day) {
+    if (!item) {
+        return {
+            title: "", memo: "", checklist: [], tags: [],
+            when: day === null ? "none" : "single", start: day, end: day, dates: [],
+            repeat: "weekly", weekdays: [], until: null, startMinute: null, endMinute: null
+        };
+    }
+    const start = item.start_date ? toDay(item.start_date) : null;
+    const end = item.end_date ? toDay(item.end_date) : null;
+    return {
+        title: item.title,
+        memo: item.memo,
+        checklist: item.checklist.map((row) => ({ ...row })),
+        tags: [...item.tags],
+        when: start === null ? "none" : item.repeat_type ? "repeat" : end > start ? "range" : "single",
+        start, end, dates: [],
+        repeat: item.repeat_type || "weekly",
+        weekdays: item.repeat_weekdays || [],
+        until: item.repeat_until ? toDay(item.repeat_until) : null,
+        startMinute: item.start_minute,
+        endMinute: item.end_minute
+    };
+}
+
+function dateButtonLabel(draft) {
+    const short = (day) => {
+        const { month, date, weekday } = partsOf(day);
+        return `${month + 1}. ${date}. (${WEEKDAYS[weekday]})`;
+    };
+    if (draft.when === "none") return "날짜 없음";
+    if (draft.when === "multi") return `${draft.dates.length}일 선택`;
+    if (draft.when === "range") return `${short(draft.start)} – ${short(draft.end)}`;
+    if (draft.when === "repeat") {
+        return repeatLabel({ repeat_type: draft.repeat, repeat_weekdays: draft.weekdays, start_date: toDateString(draft.start) });
+    }
+    return short(draft.start);
+}
+
+function valuesFrom(draft, categoryId, title, tags, time) {
+    const dated = draft.when !== "none";
+    const single = draft.when !== "range";
+    const common = {
+        title,
+        tags,
+        memo: draft.memo.trim(),
+        checklist: draft.checklist.map((row) => ({ ...row, text: row.text.trim() })).filter((row) => row.text),
+        category_id: categoryId,
+        start_minute: dated ? time?.start ?? draft.startMinute : null,
+        end_minute: dated ? (time ? time.end : draft.endMinute) : null,
+        repeat_type: draft.when === "repeat" ? draft.repeat : null,
+        repeat_weekdays: draft.when === "repeat" && draft.repeat === "weekly" ? draft.weekdays : null,
+        repeat_until: draft.when === "repeat" && draft.until !== null ? toDateString(draft.until) : null
+    };
+    if (draft.when === "multi") {
+        return draft.dates.map((day) => ({ ...common, start_date: toDateString(day), end_date: toDateString(day) }));
+    }
+    return [{
+        ...common,
+        start_date: dated ? toDateString(draft.start) : null,
+        end_date: dated ? toDateString(single ? draft.start : draft.end) : null
+    }];
+}
+
+// entry: what is being edited, or null for something new.
+// only: true = change just this date of a repeating entry (title and memo).
+// move(step): given when the entry can be reordered; puts it one place up/down.
+export function openComposer({ entry = null, only = false, day = null, categoryId = null, onSaved = null, move = null }) {
+    const item = entry?.item || null;
+    let category = item ? item.category_id : categoryId;
+    const draft = draftFrom(item, day);
+    if (only) {
+        draft.title = entry.title;
+        draft.memo = entry.memo;
+    }
+    let readTime = true; // off once the found time has been dismissed
+    let saving = false;
+    const open = { memo: Boolean(draft.memo), checklist: draft.checklist.length > 0, tags: draft.tags.length > 0 };
+
+    const title = el("input", {
+        class: "cal-compose-title", maxlength: "200", placeholder: "할 일을 입력하세요", "aria-label": "제목",
+        autocomplete: "off", enterkeyhint: "done", value: draft.title
+    });
+    const memo = el("textarea", { class: "cal-compose-memo", maxlength: "500", rows: "2", placeholder: "메모를 입력하세요", "aria-label": "메모" });
+    memo.value = draft.memo;
+    const checks = el("div", { class: "cal-compose-checks" });
+    const tags = el("input", {
+        class: "cal-compose-tags", placeholder: "#여행 #가족", "aria-label": "태그", autocomplete: "off", enterkeyhint: "done",
+        value: draft.tags.map((tag) => `#${tag}`).join(" ")
+    });
+    const suggestions = el("div", { class: "cal-tags" });
+    const found = el("div", { class: "cal-compose-found" });
+    const tools = el("div", { class: "cal-compose-tools" });
+    const send = el("button", { class: "cal-send", type: "button", "aria-label": item ? "저장" : "추가", onclick: () => save() }, [icon("send", 22)]);
+    const tagArea = el("div", { class: "cal-compose-tag-area" }, [tags, suggestions]);
+
+    // what the title says once its time and #tags are taken out
+    const read = () => {
+        const parts = only ? { title: title.value.trim(), tags: [] } : splitTags(title.value);
+        const time = !only && readTime && draft.when !== "none" ? leadingTime(parts.title) : null;
+        // "17시" alone stays a title
+        return time && time.rest ? { title: time.rest, tags: parts.tags, time } : { ...parts, time: null };
+    };
+    const allTags = () => parseTags([...parseTags(tags.value), ...read().tags].join(" "));
+    const snapshot = () => JSON.stringify([draft, title.value, memo.value, tags.value, category]);
+
+    const drawChecks = () => checks.replaceChildren(...draft.checklist.map((row, index) => el("div", { class: "cal-compose-check" }, [
+        el("button", {
+            type: "button", class: `cal-check small${row.done ? " on" : ""}`, role: "checkbox", "aria-checked": String(row.done), "aria-label": `${row.text || "항목"} 완료`,
+            onclick: () => { row.done = !row.done; drawChecks(); }
+        }, [icon("check", 12)]),
+        el("input", {
+            maxlength: "100", placeholder: "체크리스트 항목", "aria-label": "체크리스트 항목", enterkeyhint: "next", value: row.text,
+            oninput: (event) => { row.text = event.target.value; },
+            onkeydown: (event) => {
+                onEnter(() => addCheck(index + 1))(event);
+                if (event.key === "Backspace" && !row.text && !event.isComposing) {
+                    event.preventDefault();
+                    draft.checklist.splice(index, 1);
+                    drawChecks();
+                    (checks.querySelectorAll("input")[Math.max(index - 1, 0)] || title).focus();
+                }
+            }
+        }),
+        el("button", { type: "button", class: "icon-button small", "aria-label": "항목 지우기", text: "✕", onclick: () => { draft.checklist.splice(index, 1); drawChecks(); } })
+    ])));
+    const addCheck = (index) => {
+        if (draft.checklist.length >= 30) return;
+        draft.checklist.splice(index, 0, { id: crypto.randomUUID(), text: "", done: false });
+        drawChecks();
+        checks.querySelectorAll("input")[index]?.focus();
+    };
+
+    const drawFound = () => {
+        const { title: rest, time } = read();
+        send.hidden = !rest;
+        found.replaceChildren(...(time ? [el("button", {
+            type: "button", "aria-label": "인식한 시간 취소",
+            onclick: () => { readTime = false; drawFound(); title.focus(); }
+        }, [`${spokenTime(time.start)}${time.end === null ? "" : ` – ${spokenTime(time.end)}`}`, el("span", { text: "✕", "aria-hidden": "true" })])] : []));
+    };
+
+    const tool = (name, label, active, onclick) => el("button", {
+        type: "button", class: `icon-button${active ? " active" : ""}`, "aria-label": label, title: label, "aria-pressed": String(active), onclick
+    }, [icon(name)]);
+    const toggle = (key, focus) => () => {
+        open[key] = !open[key];
+        drawParts();
+        if (open[key]) focus();
+    };
+    const drawParts = () => {
+        const row = store.categories.find((other) => other.id === category) || NO_CATEGORY;
+        sheet?.dialog.style.setProperty("--cat", row.color);
+        memo.hidden = !open.memo;
+        checks.hidden = !open.checklist;
+        tagArea.hidden = !open.tags;
+        tools.replaceChildren(...[
+            only ? null : el("button", {
+                type: "button", class: "cal-compose-when", onclick: () => openDateSheet(draft, {
+                    color: row.color, allowMulti: !item, onApply: () => { drawParts(); drawFound(); }
+                })
+            }, [icon("calendar", 17), el("span", {}, [dateButtonLabel(draft), draft.when !== "none" && draft.startMinute !== null ? ` ${clock(draft.startMinute)}` : ""])]),
+            tool("memo", "메모", open.memo, toggle("memo", () => memo.focus())),
+            only ? null : tool("checklist", "체크리스트", open.checklist, toggle("checklist", () => {
+                if (draft.checklist.length === 0) addCheck(0);
+            })),
+            only ? null : tool("tag", "태그", open.tags, toggle("tags", () => tags.focus())),
+            only ? null : el("button", {
+                type: "button", class: "cal-compose-category", onclick: () => pickCategory(category, (id) => { category = id; drawParts(); }, { allowNone: true })
+            }, [el("span", { class: "cal-dot" }), el("span", { text: row.name })])
+        ].filter(Boolean));
+        if (open.tags) {
+            const known = new Map();
+            for (const other of itemsOf(myId())) for (const tag of other.tags) known.set(tag, (known.get(tag) || 0) + 1);
+            const chosen = parseTags(tags.value);
+            suggestions.replaceChildren(...[...known].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([tag]) => el("button", {
+                type: "button", class: `cal-tag${chosen.includes(tag) ? " active" : ""}`, "aria-pressed": String(chosen.includes(tag)), text: `#${tag}`,
+                onclick: () => {
+                    const now = parseTags(tags.value);
+                    tags.value = (now.includes(tag) ? now.filter((other) => other !== tag) : [...now, tag]).map((value) => `#${value}`).join(" ");
+                    drawParts();
+                }
+            })));
+        }
+    };
+
+    const save = async () => {
+        const { title: text, time } = read();
+        if (!text || saving) return;
+        if (time && time.end !== null && draft.when === "range") time.end = null; // an end time belongs to the last day
+        draft.memo = memo.value;
+        saving = true;
+        send.disabled = true;
+        try {
+            let shown = null;
+            if (only) {
+                // null = follow the item, so later edits to it still reach this date
+                await saveOccurrence(entry, {
+                    title: text === item.title ? null : text,
+                    memo: memo.value.trim() === item.memo ? null : memo.value.trim()
+                });
+            } else {
+                const list = valuesFrom(draft, category, text, allTags(), time);
+                const [saved] = item ? [await saveItem(item.id, list[0])] : await addItems(list);
+                lastCategoryId = category;
+                shown = saved;
+            }
+            sheet.close();
+            if (shown) onSaved?.(shown);
+        } catch (error) {
+            saving = false;
+            send.disabled = false;
+            failed(error);
+        }
+    };
+
+    title.addEventListener("input", drawFound);
+    tags.addEventListener("input", () => drawParts());
+    title.addEventListener("keydown", onEnter(save));
+    tags.addEventListener("keydown", onEnter(save));
+
+    let sheet = null;
+    let first = "";
+    sheet = openSheet({
+        label: item ? "할 일 수정" : "할 일 추가",
+        className: "sheet-compose",
+        guard: async () => !saving && (snapshot() === first || confirmSheet("작성 중인 내용을 버릴까요?", "버리기")),
+        draw: (body) => {
+            if (body.firstChild) return; // typed text must survive redraws
+            body.append(...[
+                only ? el("p", { class: "cal-compose-note", text: `${dayLabel(entry.start)} 일정만 바꿔요` }) : null,
+                title, found, memo, checks, tagArea,
+                el("div", { class: "cal-compose-bar" }, [tools, send]),
+                item ? el("div", { class: "cal-compose-foot" }, [
+                    move ? el("button", { type: "button", class: "text-action", text: "위로", onclick: () => move(-1) }) : null,
+                    move ? el("button", { type: "button", class: "text-action", text: "아래로", onclick: () => move(1) }) : null,
+                    el("button", { type: "button", class: "text-action danger", text: "삭제", onclick: async () => {
+                        if (await deleteEntry(entry)) sheet.close();
+                    } })
+                ]) : null
+            ].filter(Boolean));
+        }
+    });
+    drawChecks();
+    drawParts();
+    drawFound();
+    first = snapshot();
+    title.focus();
+    title.setSelectionRange(title.value.length, title.value.length);
+}
+
+// --- deleting and editing repeating entries ---
+
+export async function editEntry(entry, options = {}) {
+    if (!entry.date) {
+        openComposer({ entry, ...options });
+        return;
+    }
+    const scope = await choose({
+        title: "반복 일정 수정",
+        text: "이 일정만 고르면 제목과 메모를 바꿀 수 있어요.",
+        choices: [{ label: "이 일정만", value: "one" }, { label: "전체", value: "all" }]
+    });
+    if (scope) openComposer({ entry, only: scope === "one", ...options });
+}
+
+// Resolves to true when something was deleted.
+export async function deleteEntry(entry) {
+    const { item } = entry;
+    let scope = "all";
+    if (entry.date) {
+        scope = await choose({
+            title: "반복 일정 삭제",
+            choices: [
+                { label: "이 일정만 삭제", value: "one", danger: true },
+                { label: "이후 일정 모두 삭제", value: "following", danger: true },
+                { label: "전체 반복 일정 삭제", value: "all", danger: true }
+            ]
+        });
+        if (!scope) return false;
+        // nothing before the first date, so "from here on" is everything
+        if (scope === "following" && entry.start <= toDay(item.start_date)) scope = "all";
+    } else if (!await confirmSheet("정말 삭제하시겠습니까?", "삭제", { text: item.title })) return false;
+
+    try {
+        let undo;
+        if (scope === "one") {
+            const before = overridesOf(myId()).get(item.id)?.get(entry.date);
+            await saveOccurrence(entry, { is_deleted: true });
+            undo = () => saveOccurrence(entry, { is_deleted: before?.is_deleted || false });
+        } else if (scope === "following") {
+            await saveItem(item.id, { repeat_until: toDateString(entry.start - 1) });
+            undo = () => saveItem(item.id, { repeat_until: item.repeat_until });
+        } else undo = await removeItem(item);
+        toast("삭제했어요", { action: "실행 취소", run: () => undo().catch(failed) });
+        return true;
+    } catch (error) {
+        failed(error);
+        return false;
+    }
+}
+
+// --- date sheet ---
+
+// A small month to pick days from. stateOf(day) returns extra class names.
+function miniMonth(month, stateOf, onPick, onMonth) {
+    const now = today();
+    return el("div", { class: "cal-mini" }, [
+        el("div", { class: "cal-mini-head" }, [
+            el("strong", { text: `${month.year}년 ${month.month + 1}월` }),
+            el("div", {}, [
+                el("button", { type: "button", class: "icon-button", "aria-label": "이전 달", "data-focus": "mini-prev", text: "‹", onclick: () => onMonth(shiftMonth(month, -1)) }),
+                el("button", { type: "button", class: "icon-button", "aria-label": "다음 달", "data-focus": "mini-next", text: "›", onclick: () => onMonth(shiftMonth(month, 1)) })
+            ])
+        ]),
+        el("div", { class: "cal-mini-grid" }, [
+            ...WEEKDAYS.map((label) => el("span", { class: "cal-mini-weekday", text: label, "aria-hidden": "true" })),
+            ...weeksOf(month).flatMap((week) => [0, 1, 2, 3, 4, 5, 6].map((offset) => {
+                const day = week + offset;
+                const at = partsOf(day);
+                const state = stateOf(day);
+                return el("button", {
+                    type: "button",
+                    class: `cal-mini-day ${state}${at.month !== month.month ? " outside" : ""}${day === now ? " now" : ""}`,
+                    "aria-label": dayLabel(day), "aria-pressed": String(state.includes("on")), "data-focus": `mini-${day}`,
+                    onclick: () => onPick(day)
+                }, [el("span", { text: String(at.date) })]);
+            }))
+        ])
+    ]);
+}
+
+// Works on a copy; ✓ writes it back into the composer's draft.
+function openDateSheet(draft, { color, allowMulti, onApply }) {
+    const base = draft.start ?? today();
+    const next = {
+        ...draft,
+        when: draft.when === "none" ? "single" : draft.when,
+        start: base,
+        end: draft.end ?? base,
+        dates: draft.dates.length ? [...draft.dates] : [base],
+        weekdays: draft.weekdays.length ? [...draft.weekdays] : [partsOf(base).weekday]
+    };
+    let rangeOpen = false; // the start has been picked, the end comes next
+    let month = { year: partsOf(base).year, month: partsOf(base).month };
+
+    const timeInput = (key, label) => {
+        const input = el("input", { type: "time", class: "form-control", "aria-label": label, value: next[key] === null ? "" : clock(next[key]) });
+        input.addEventListener("change", () => { next[key] = minuteOf(input.value); });
+        return el("label", { class: "cal-field" }, [el("span", { text: label }), input]);
+    };
+    const dateInput = (key, label, min) => {
+        const input = el("input", { type: "date", class: "form-control", min, max: "2100-12-31", value: next[key] === null ? "" : toDateString(next[key]) });
+        input.addEventListener("change", () => {
+            if (input.value) next[key] = toDay(input.value);
+            else if (key === "until") next.until = null;
+            else input.value = toDateString(next[key]);
+        });
+        return el("label", { class: "cal-field" }, [el("span", { text: label }), input]);
+    };
+
+    const problem = () => {
+        if (next.when === "range") {
+            if (next.end - next.start > 366) return "일정은 1년까지만 이어질 수 있어요";
+        }
+        if (next.when === "multi" && next.dates.length === 0) return "날짜를 하나 이상 골라 주세요";
+        if (next.when === "repeat") {
+            if (next.repeat === "weekly" && next.weekdays.length === 0) return "요일을 하나 이상 골라 주세요";
+            if (next.until !== null && next.until < next.start) return "종료 날짜가 시작 날짜보다 빨라요";
+        }
+        if (next.endMinute !== null && next.startMinute === null) return "시작 시간도 정해 주세요";
+        if (next.endMinute !== null && !(next.when === "range" && next.end > next.start) && next.endMinute <= next.startMinute) return "종료 시간이 시작 시간보다 늦어야 해요";
+        return "";
+    };
+
+    const sheet = openSheet({
+        label: "날짜",
+        className: "sheet-dates",
+        draw: (body, self) => {
+            const redraw = () => self.redraw();
+            const setMonth = (value) => { month = value; redraw(); };
+            const pickers = {
+                single: () => miniMonth(month, (day) => (day === next.start ? "on" : ""), (day) => { next.start = day; next.end = day; redraw(); }, setMonth),
+                range: () => miniMonth(month, (day) => {
+                    if (day === next.start || day === next.end) return `on${next.end > next.start ? (day === next.start ? " first" : " last") : ""}`;
+                    return day > next.start && day < next.end ? "between" : "";
+                }, (day) => {
+                    if (rangeOpen && day >= next.start) {
+                        next.end = day;
+                        rangeOpen = false;
+                    } else {
+                        next.start = day;
+                        next.end = day;
+                        rangeOpen = true;
+                    }
+                    redraw();
+                }, setMonth),
+                multi: () => miniMonth(month, (day) => (next.dates.includes(day) ? "on" : ""), (day) => {
+                    next.dates = next.dates.includes(day) ? next.dates.filter((other) => other !== day) : [...next.dates, day].sort((a, b) => a - b).slice(0, 60);
+                    redraw();
+                }, setMonth),
+                repeat: () => el("div", { class: "cal-repeat" }, [
+                    segmented([["weekly", "매주"], ["monthly", "매월"], ["yearly", "매년"]], next.repeat, (key) => { next.repeat = key; redraw(); }, "반복 주기"),
+                    next.repeat === "weekly" ? el("div", { class: "cal-weekday-row" }, WEEKDAYS.map((label, index) => el("button", {
+                        type: "button", class: next.weekdays.includes(index) ? "active" : "", "aria-pressed": String(next.weekdays.includes(index)), "data-focus": `wd-${index}`, text: label,
+                        onclick: () => {
+                            next.weekdays = next.weekdays.includes(index) ? next.weekdays.filter((other) => other !== index) : [...next.weekdays, index].sort((a, b) => a - b);
+                            redraw();
+                        }
+                    }))) : null,
+                    el("div", { class: "cal-field-row" }, [
+                        dateInput("start", "시작 날짜", "2000-01-01"),
+                        dateInput("until", "종료 날짜 (비우면 없음)", toDateString(next.start))
+                    ]),
+                    next.repeat === "weekly" ? null : el("p", { class: "muted-text", text: "그 날짜가 없는 달이나 해는 건너뛰어요." })
+                ])
+            };
+            body.replaceChildren(
+                sheetHead("날짜", {
+                    left: el("button", { type: "button", class: "icon-button danger", "aria-label": "날짜 없애기", title: "날짜 없애기", onclick: () => {
+                        Object.assign(draft, { when: "none", startMinute: null, endMinute: null });
+                        self.close();
+                        onApply();
+                    } }, [icon("dateOff")]),
+                    right: el("button", { type: "button", class: "icon-button solid", "aria-label": "적용", onclick: () => {
+                        const message = problem();
+                        if (message) {
+                            toast(message, { danger: true });
+                            return;
+                        }
+                        if (next.when === "range" && next.end === next.start) next.when = "single";
+                        if (next.when === "multi" && next.dates.length === 1) Object.assign(next, { when: "single", start: next.dates[0], end: next.dates[0] });
+                        Object.assign(draft, next);
+                        self.close();
+                        onApply();
+                    } }, [icon("check")])
+                }),
+                segmented([["single", "일반"], ["range", "기간"], ["repeat", "반복"], ...(allowMulti ? [["multi", "다중"]] : [])], next.when, (key) => {
+                    if (key === "range") rangeOpen = false;
+                    next.when = key;
+                    redraw();
+                }, "날짜 종류"),
+                pickers[next.when](),
+                el("div", { class: "cal-field-row" }, [timeInput("startMinute", "시작 시간 (선택)"), timeInput("endMinute", "종료 시간 (선택)")])
+            );
+        }
+    });
+    sheet.dialog.style.setProperty("--cat", color);
+}
+
+// --- categories ---
+
+export function openCategories() {
+    openSheet({
+        label: "카테고리 편집",
+        className: "sheet-page",
+        draw: (body, sheet) => {
+            const own = categoriesOf(myId());
+            const list = el("div", { class: "cal-category-list" }, own.map((row, index) => el("div", { class: "cal-category-row", "data-sort": row.id }, [
+                el("button", { type: "button", class: "cal-category-main", "data-focus": `category-${row.id}`, onclick: () => openCategory(row) }, [
+                    el("span", { class: "cal-dot", style: `--cat:${row.color}` }),
+                    el("span", { text: row.name }),
+                    row.visibility ? el("small", { text: VISIBILITY[row.visibility].label }) : null
+                ]),
+                el("button", { type: "button", class: "icon-button small", "aria-label": `${row.name} 위로`, disabled: index === 0 ? "" : null, text: "↑", onclick: () => shift(index, -1) }),
+                el("button", { type: "button", class: "icon-button small", "aria-label": `${row.name} 아래로`, disabled: index === own.length - 1 ? "" : null, text: "↓", onclick: () => shift(index, 1) }),
+                el("span", { class: "cal-grip", "aria-hidden": "true" }, [icon("grip", 18)])
+            ])));
+            const shift = (index, step) => {
+                const ids = own.map((row) => row.id);
+                [ids[index], ids[index + step]] = [ids[index + step], ids[index]];
+                orderCategories(ids).catch(failed);
+            };
+            rowGestures(list, (ids) => orderCategories(ids).catch(failed));
+            body.replaceChildren(
+                sheetHead("카테고리 편집", { right: closeButton(sheet) }),
+                el("div", { "data-scroll": "" }, [
+                    list,
+                    el("button", { type: "button", class: "cal-add", text: "+ 카테고리 추가", onclick: () => openCategory(null) })
+                ])
+            );
+        }
+    });
+}
+
+function openCategory(row) {
+    const others = categoriesOf(myId()).filter((other) => other.id !== row?.id);
+    const used = new Set(others.map((other) => other.color));
+    const draft = {
+        color: row?.color || PALETTE.find((color) => !used.has(color)) || PALETTE[0],
+        visibility: row?.visibility || ""
+    };
+    const name = el("input", { class: "form-control", maxlength: "20", placeholder: "카테고리 이름", "aria-label": "카테고리 이름", autocomplete: "off", value: row?.name || "" });
+    const colors = el("div", { class: "cal-colors", role: "group", "aria-label": "색상" });
+    const drawColors = () => colors.replaceChildren(...[...new Set([...PALETTE, ...(row ? [row.color] : [])])].map((color, index) => el("button", {
+        type: "button", class: color === draft.color ? "active" : "", style: `--cat:${color}`,
+        "aria-label": `색상 ${index + 1}${used.has(color) ? " (사용 중)" : ""}`, "aria-pressed": String(color === draft.color),
+        onclick: () => { draft.color = color; drawColors(); }
+    }, [used.has(color) ? icon("check", 18) : null])));
+    drawColors();
+    const visibility = el("select", { class: "form-control", "aria-label": "공개 범위", onchange: (event) => { draft.visibility = event.target.value; } }, [
+        el("option", { value: "", text: "캘린더 설정과 같게" }),
+        ...Object.entries(VISIBILITY).map(([key, { label }]) => el("option", { value: key, text: label }))
+    ]);
+    visibility.value = draft.visibility;
+    let saving = false;
+
+    const save = async () => {
+        const text = name.value.trim();
+        if (!text) {
+            toast("카테고리 이름을 입력해 주세요", { danger: true });
+            return;
+        }
+        if (saving) return;
+        saving = true;
+        try {
+            await saveCategory(row?.id, { name: text, color: draft.color, visibility: draft.visibility || null });
+            sheet.close();
+        } catch (error) {
+            saving = false;
+            failed(error);
+        }
+    };
+    name.addEventListener("keydown", onEnter(save));
+
+    const sheet = openSheet({
+        label: row ? "카테고리 수정" : "새 카테고리",
+        className: "sheet-page",
+        draw: (body, self) => {
+            if (body.firstChild) return;
+            body.append(
+                sheetHead(row ? "카테고리 수정" : "새 카테고리", {
+                    left: closeButton(self),
+                    right: row ? el("button", { type: "button", class: "text-action danger", text: "삭제", onclick: async () => {
+                        if (!await confirmSheet("카테고리를 삭제하시겠습니까?", "삭제", { text: "카테고리에 포함된 할 일은 삭제되지 않습니다. 공개 범위도 그대로 유지돼요." })) return;
+                        try {
+                            await removeCategory(row.id);
+                            self.close();
+                        } catch (error) {
+                            failed(error);
+                        }
+                    } }) : null
+                }),
+                el("div", { class: "cal-form", "data-scroll": "" }, [
+                    name, colors,
+                    el("label", { class: "cal-field" }, [el("span", { text: "공개 범위" }), visibility]),
+                    el("p", { class: "muted-text", text: `지금 캘린더는 '${VISIBILITY[calendarOf(myId()).visibility].label}'예요. 캘린더와 카테고리 중 더 좁은 쪽이 적용돼요.` }),
+                    el("button", { type: "button", class: "primary-button", text: "저장", onclick: save })
+                ])
+            );
+        }
+    });
+    if (!row) name.focus();
+}
+
+// Which categories the month grid shows; the day list always shows all.
+export function openFilter() {
+    openSheet({
+        label: "캘린더에 표시할 항목",
+        className: "sheet-page",
+        draw: (body, sheet) => body.replaceChildren(
+            sheetHead("캘린더에 표시할 항목", { right: closeButton(sheet) }),
+            el("p", { class: "muted-text", text: "내 월 달력에만 적용돼요. 날짜별 목록에는 모두 나와요." }),
+            el("div", { class: "cal-category-list", "data-scroll": "" }, categoriesOf(myId()).map((row) => el("label", { class: "cal-switch-row" }, [
+                el("span", { class: "cal-dot", style: `--cat:${row.color}` }),
+                el("span", { text: row.name }),
+                el("input", {
+                    type: "checkbox", role: "switch", "data-focus": `filter-${row.id}`, checked: row.is_visible ? "" : null,
+                    onchange: (event) => saveCategory(row.id, { is_visible: event.target.checked }).catch((error) => {
+                        failed(error);
+                        sheet.redraw();
+                    })
+                })
+            ])))
+        )
+    });
+}
+
+// --- calendar visibility and follows ---
+
+export function visibilityOptions(name, value, onPick) {
+    return el("div", { class: "cal-visibility", role: "radiogroup" }, Object.entries(VISIBILITY).map(([key, { label, hint }]) => el("label", {}, [
+        el("input", { type: "radio", name, value: key, "data-focus": `${name}-${key}`, checked: key === value ? "" : null, onchange: () => onPick(key) }),
+        el("span", {}, [el("strong", { text: label }), el("small", { text: hint })])
+    ])));
+}
+
+export function openSharing() {
+    openSheet({
+        label: "공개 설정",
+        className: "sheet-page",
+        draw: (body, sheet) => body.replaceChildren(
+            sheetHead("공개 설정", { right: closeButton(sheet) }),
+            el("div", { "data-scroll": "" }, [
+                section("캘린더 공개 범위", [visibilityOptions("calVisibility", calendarOf(myId()).visibility, (visibility) => {
+                    saveCalendar({ visibility }).then(() => toast("저장했어요")).catch((error) => {
+                        failed(error);
+                        sheet.redraw();
+                    });
+                })], "메모, 체크리스트, 완료 여부는 어떤 범위에서도 나만 볼 수 있어요. 카테고리마다 범위를 더 좁힐 수도 있어요."),
+                section("사용 중지", [el("button", {
+                    type: "button", class: "secondary-button compact danger", text: "캘린더 사용 중지",
+                    onclick: async () => {
+                        if (!await confirmSheet("캘린더 사용을 중지할까요?", "사용 중지", { text: "일정은 그대로 보관돼요." })) return;
+                        try {
+                            await saveCalendar({ is_active: false });
+                            sheet.close();
+                        } catch (error) {
+                            failed(error);
+                        }
+                    }
+                })], "다른 사람의 목록에서 사라지고 내용도 숨겨져요. 언제든 다시 켤 수 있어요.")
+            ])
+        )
+    });
+}
+
+// reload(): follows decide what the server sends, so everything is fetched anew.
+export function openFollows(reload) {
+    const act = (action) => async (event) => {
+        event.currentTarget.disabled = true;
+        try {
+            await action();
+        } catch (error) {
+            failed(error); // the other side may have acted first; reload shows it
+        }
+        await reload();
+    };
+    const row = (id, note, buttons) => el("div", { class: "cal-follow-row" }, [
+        avatar(id), el("span", { class: "cal-follow-name" }, [el("strong", { text: displayName(id) }), note ? el("small", { text: note }) : null]), ...buttons
+    ]);
+    const group = (title, list, empty) => section(`${title} ${list.length}`, list.length ? list : [el("p", { class: "muted-text", text: empty })]);
+
+    openSheet({
+        label: "팔로우",
+        className: "sheet-page",
+        draw: (body, sheet) => {
+            const me = myId();
+            body.replaceChildren(
+                sheetHead("팔로우", { right: closeButton(sheet) }),
+                el("div", { "data-scroll": "" }, [
+                    group("받은 요청", pendingRequests().map((follow) => row(follow.follower_id, "", [
+                        el("button", { type: "button", class: "primary-button compact", text: "수락", onclick: act(() => acceptFollow(follow)) }),
+                        el("button", { type: "button", class: "secondary-button compact", text: "거절", onclick: act(() => endFollow(follow)) })
+                    ])), "받은 요청이 없어요."),
+                    group("내 팔로워", store.follows.filter((follow) => follow.owner_id === me && follow.status === "accepted").map((follow) => row(follow.follower_id, "", [
+                        el("button", { type: "button", class: "text-action danger", text: "내보내기", onclick: act(() => endFollow(follow)) })
+                    ])), "아직 팔로워가 없어요."),
+                    group("내가 팔로우", store.follows.filter((follow) => follow.follower_id === me).map((follow) => row(follow.owner_id, follow.status === "pending" ? "수락을 기다리는 중" : "", [
+                        el("button", { type: "button", class: "text-action", text: follow.status === "pending" ? "요청 취소" : "팔로우 끊기", onclick: act(() => endFollow(follow)) })
+                    ])), "캘린더 위의 친구를 눌러 팔로우를 요청해 보세요.")
+                ])
+            );
+        }
+    });
+}
+
+// Someone else's entry: only what the server sends for it.
+export function openDetail(entry) {
+    const category = categoryOf(entry.item);
+    openSheet({
+        label: entry.title,
+        className: "sheet-page",
+        draw: (body, sheet) => body.replaceChildren(
+            sheetHead(entry.title, { right: closeButton(sheet) }),
+            el("div", { class: "cal-detail", "data-scroll": "" }, [
+                el("div", { class: "cal-detail-row" }, [avatar(entry.item.user_id, "tiny"), displayName(entry.item.user_id)]),
+                el("div", { text: whenLabel(entry.item) }),
+                el("div", { class: "cal-detail-row" }, [el("span", { class: "cal-dot", style: `--cat:${category.color}` }), category.name]),
+                entry.item.tags.length ? el("div", { class: "cal-tags" }, entry.item.tags.map((tag) => el("span", { class: "cal-tag", text: `#${tag}` }))) : null
+            ])
+        )
+    });
+}
