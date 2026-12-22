@@ -9,6 +9,7 @@ import {cleanupGameTier, renderGameTier} from "/features/tier.js";
 import {cleanupTimetable, renderTimetable as renderTimetableGrid} from "/features/timetable.js";
 import {cleanupRanks, renderRanks} from "/features/ranks.js";
 import {cleanupWiki, renderWiki} from "/features/wiki.js";
+import {cleanupCalendar, renderCalendar} from "/features/calendar.js";
 
 document.body.onload = init;
 // 3 (디데이) is the landing page. Ids 0/1/2/5/7 are retired (홈/미니게임/
@@ -67,7 +68,7 @@ async function init() {
     // (owner controls vs. login known up front) instead of rendering as a
     // guest and then re-rendering the whole page once the session resolves.
     await initAuth(function() {
-        if ([6, 8, 9, 10].includes(current_rendered_page)) myRenderFunction();
+        if ([6, 8, 9, 10, 11].includes(current_rendered_page)) myRenderFunction();
     });
 
     myRenderFunction();
@@ -83,6 +84,7 @@ function myRenderFunction() {
     if (current_rendered_page != 8) cleanupTimetable();
     if (current_rendered_page != 9) cleanupRanks();
     if (current_rendered_page != 10) cleanupWiki();
+    if (current_rendered_page != 11) cleanupCalendar();
     document.getElementById("screen").replaceChildren();
     setActiveNavButton();
 
@@ -92,6 +94,7 @@ function myRenderFunction() {
     if (current_rendered_page == 8) renderTimetableGrid();
     if (current_rendered_page == 9) renderRanks();
     if (current_rendered_page == 10) renderWiki();
+    if (current_rendered_page == 11) renderCalendar();
 }
 
 export {current_rendered_page};

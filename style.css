@@ -2516,6 +2516,682 @@ h5.wiki-heading {
     color: var(--app-text-soft);
 }
 
+/* ------------------------------------------------------------------ 캘린더 */
+
+/* --cat is the category colour, set inline on bars, cards, dots and chips;
+   every tint below is mixed from it so a user-picked colour stays readable */
+.cal-shell .red {
+    color: var(--app-danger);
+}
+
+.cal-shell .blue {
+    color: var(--app-primary);
+}
+
+.cal-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.cal-month {
+    font-size: 1.25rem;
+    font-weight: 800;
+}
+
+.cal-spacer {
+    flex: 1;
+}
+
+.cal-nav {
+    display: flex;
+    border-radius: var(--app-radius-pill);
+    background: var(--app-surface-alt);
+}
+
+.cal-nav button {
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: var(--app-radius-pill);
+    color: var(--app-text-soft);
+    background: transparent;
+    font-size: 1.2rem;
+    line-height: 1;
+}
+
+.cal-nav button:hover {
+    background: var(--app-line);
+}
+
+.cal-segment {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 3px;
+    border-radius: var(--app-radius-sm);
+    background: var(--app-surface-alt);
+}
+
+.cal-segment button {
+    min-height: 30px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    color: var(--app-text-soft);
+    background: transparent;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.cal-segment button.active {
+    color: var(--app-primary);
+    background: var(--app-surface);
+    box-shadow: var(--app-shadow);
+}
+
+.cal-badge {
+    min-width: 18px;
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: var(--app-radius-pill);
+    color: #ffffff;
+    background: var(--app-danger);
+    font-size: 0.72rem;
+    line-height: 18px;
+    text-align: center;
+}
+
+.cal-lock {
+    flex: 0 0 auto;
+    opacity: 0.6;
+}
+
+.cal-status {
+    color: var(--app-text-soft);
+    font-size: 0.87rem;
+}
+
+.cal-status:not(:empty) {
+    margin-bottom: 12px;
+}
+
+.cal-status.danger {
+    color: var(--app-danger);
+}
+
+.cal-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+    gap: 24px;
+}
+
+.cal-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    padding-bottom: 6px;
+    color: var(--app-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+/* day buttons span the full height of the row; bars sit on top of them and let
+   clicks through, so tapping anywhere in a day picks that day */
+.cal-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-rows: 32px repeat(var(--lanes), 21px) 17px;
+    border-top: 1px solid var(--app-line);
+}
+
+.cal-day {
+    grid-row: 1 / -1;
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+    padding: 4px 0 0;
+    border: 0;
+    border-radius: 8px;
+    color: var(--app-text);
+    background: transparent;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.cal-day:hover {
+    background: var(--app-bg);
+}
+
+.cal-day.selected {
+    background: var(--app-surface-alt);
+}
+
+.cal-day.outside .cal-day-number {
+    opacity: 0.35;
+}
+
+.cal-day-number {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--app-radius-pill);
+    line-height: 24px;
+}
+
+.cal-day.today .cal-day-number {
+    color: #ffffff;
+    background: var(--app-primary);
+}
+
+.cal-bar,
+.cal-holiday,
+.cal-more {
+    z-index: 1;
+    min-width: 0;
+    height: 18px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.cal-bar {
+    display: flex;
+    justify-content: center;
+    gap: 2px;
+    padding: 0 4px;
+    color: color-mix(in srgb, var(--cat) 45%, #191f28);
+    background: color-mix(in srgb, var(--cat) 20%, #ffffff);
+    overflow: hidden;
+}
+
+.cal-bar.starts {
+    margin-left: 2px;
+    border-left: 3px solid var(--cat);
+    border-radius: 4px 0 0 4px;
+}
+
+.cal-bar.ends {
+    margin-right: 2px;
+    border-top-right-radius: 4px;
+    border-bottom-right-radius: 4px;
+}
+
+.cal-bar-title,
+.cal-holiday {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cal-bar-check {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+}
+
+.cal-holiday {
+    color: var(--app-danger);
+}
+
+.cal-more {
+    color: var(--app-muted);
+}
+
+.cal-side,
+.cal-browse {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+
+.cal-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px;
+    border-radius: var(--app-radius);
+    background: var(--app-bg);
+}
+
+.cal-list-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.cal-list-head h3 {
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.cal-list-head small {
+    color: var(--app-muted);
+    font-size: 0.8rem;
+}
+
+.cal-card {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 12px;
+    border-left: 4px solid var(--cat);
+    border-radius: 6px 10px 10px 6px;
+    background: color-mix(in srgb, var(--cat) 13%, #ffffff);
+}
+
+.cal-card-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.cal-card-main {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    color: var(--app-text);
+    background: transparent;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.cal-card-main strong {
+    display: block;
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+
+.cal-card-main small {
+    color: var(--app-text-soft);
+    font-size: 0.78rem;
+}
+
+.cal-check {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 2px solid var(--cat);
+    border-radius: var(--app-radius-pill);
+    color: transparent;
+    background: transparent;
+    transition: background 0.15s ease;
+}
+
+.cal-card.done .cal-check {
+    color: #ffffff;
+    background: color-mix(in srgb, var(--cat) 80%, #191f28);
+    border-color: transparent;
+}
+
+.cal-tags,
+.cal-choice-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.cal-card .cal-tags {
+    gap: 2px 8px;
+    margin-top: 2px;
+}
+
+.cal-tag {
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    color: var(--app-primary-strong);
+    background: transparent;
+    font-size: 0.8rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+button.cal-tag:hover {
+    text-decoration: underline;
+}
+
+.cal-quick {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px 4px 12px;
+    border-left: 4px solid var(--cat);
+    border-radius: 6px 10px 10px 6px;
+    background: var(--app-surface-alt);
+}
+
+.cal-quick input {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    border: 0;
+    color: var(--app-text);
+    background: transparent;
+    outline: none;
+}
+
+.cal-quick:focus-within {
+    box-shadow: 0 0 0 2px var(--app-primary);
+}
+
+.cal-quick input::placeholder {
+    color: var(--app-muted);
+}
+
+.cal-quick select {
+    max-width: 88px;
+    border: 0;
+    color: var(--app-text-soft);
+    background: transparent;
+    font-size: 0.8rem;
+}
+
+.cal-quick button {
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    color: var(--app-primary);
+    background: var(--app-primary-weak);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.cal-dot {
+    flex: 0 0 auto;
+    width: 10px;
+    height: 10px;
+    border-radius: var(--app-radius-pill);
+    background: var(--cat);
+}
+
+.cal-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 100%;
+    min-height: 34px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: var(--app-radius-pill);
+    color: var(--app-text-soft);
+    background: var(--app-surface-alt);
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.cal-choice.active {
+    color: var(--app-primary-strong);
+    background: var(--app-primary-weak);
+    box-shadow: inset 0 0 0 1.5px var(--app-primary);
+}
+
+.cal-count {
+    color: var(--app-muted);
+    font-size: 0.8rem;
+}
+
+.cal-section {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+}
+
+.cal-section > .secondary-button {
+    align-self: flex-start;
+    margin-left: 0;
+}
+
+.cal-section h3 {
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.cal-section p {
+    margin: 0;
+}
+
+.cal-browse-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.cal-browse-head h2 {
+    font-size: 1.15rem;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.cal-notice {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 36px 16px;
+    text-align: center;
+}
+
+.cal-notice h2 {
+    font-size: 1.2rem;
+    font-weight: 800;
+}
+
+.cal-notice p {
+    max-width: 440px;
+    margin: 0;
+    color: var(--app-text-soft);
+}
+
+.cal-visibility {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    max-width: 440px;
+    text-align: left;
+}
+
+.cal-visibility label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--app-surface-alt);
+    cursor: pointer;
+}
+
+.cal-visibility label:has(:checked) {
+    background: var(--app-primary-weak);
+}
+
+.cal-visibility strong,
+.cal-visibility small {
+    display: block;
+}
+
+.cal-visibility strong {
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.cal-visibility small {
+    color: var(--app-text-soft);
+    font-size: 0.8rem;
+}
+
+.cal-dialog {
+    width: min(520px, calc(100vw - 24px));
+    max-height: calc(100dvh - 32px);
+    padding: 22px;
+    border: 0;
+    border-radius: var(--app-radius);
+    color: var(--app-text);
+    background: var(--app-surface);
+    overflow-y: auto;
+}
+
+.cal-dialog::backdrop {
+    background: rgba(25, 31, 40, 0.4);
+}
+
+.cal-dialog-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.cal-dialog-head h2 {
+    font-size: 1.15rem;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.cal-dialog .cal-section {
+    margin-bottom: 22px;
+}
+
+.cal-dialog .cal-visibility {
+    max-width: none;
+}
+
+.cal-dialog .cal-status:not(:empty) {
+    position: sticky;
+    bottom: -22px;
+    margin: 12px -22px -22px;
+    padding: 12px 22px;
+    background: var(--app-surface);
+    border-top: 1px solid var(--app-line);
+}
+
+.cal-form,
+.cal-field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.cal-field-group[hidden] {
+    display: none;
+}
+
+.cal-field-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.cal-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.cal-field > span {
+    color: var(--app-text-soft);
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.cal-dialog-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+.cal-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    color: var(--app-text-soft);
+}
+
+.cal-detail-category {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.cal-memo {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--app-surface-alt);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.cal-category-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.cal-category-row {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+}
+
+.cal-category-row input[type="color"] {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.cal-follow-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.cal-follow-name {
+    flex: 1;
+    min-width: 0;
+}
+
+.cal-follow-name strong,
+.cal-follow-name small {
+    display: block;
+}
+
+.cal-follow-name small {
+    color: var(--app-muted);
+}
+
+/* stacks earlier than the rest of the site: beside a 320px list the month grid
+   gets too narrow to read well before phone widths */
+@media (max-width: 920px) {
+    .cal-layout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+    }
+}
+
 /* ----------------------------------------------------------------- motion */
 
 @media (prefers-reduced-motion: reduce) {
@@ -2579,6 +3255,30 @@ h5.wiki-heading {
 
     .wiki-cheatsheet dl {
         grid-template-columns: 1fr;
+    }
+
+    .cal-week {
+        grid-template-rows: 32px repeat(var(--lanes), 18px) 16px;
+    }
+
+    .cal-bar,
+    .cal-holiday,
+    .cal-more {
+        height: 16px;
+        font-size: 0.66rem;
+        line-height: 16px;
+    }
+
+    .cal-bar {
+        padding: 0 2px;
+    }
+
+    .cal-bar.starts {
+        border-left-width: 2px;
+    }
+
+    .cal-list {
+        padding: 14px 12px;
     }
 
     .app-main {

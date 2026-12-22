@@ -34,6 +34,7 @@ codebase without reading every file.
 /lib             shared, dependency-free helpers (no feature logic, no DOM state)
   dom.js         el() element builder, svg() SVG builder
   format.js      num() (comma-tolerant), cssVar() (read a --app-* theme token)
+  holidays.js    Korean public holidays 2026–2031 incl. substitutes (add a year = 3 lunar dates)
 /features        one module per tab; each renders into #screen and cleans up
   auth.js        Google auth/session + the profile-edit screen. Owns the session.
   timer.js       디데이 (D-day / rank progress bars) — the landing tab
@@ -42,6 +43,7 @@ codebase without reading every file.
   timetable.js   시간표 (Everytime-style weekly class grid, public view / owner edit, 겹쳐보기 overlay)
   ranks.js       랭크 (personal competitive-rank tracker: accounts, per-role ranks)
   wiki.js        위키 (namuwiki-style group wiki: pages, history, namu-mark subset)
+  calendar.js    캘린더 (Planit-style calendar + to-dos: categories, #tags, follows, visibility)
 /migrations      applied SQL, one file per change (record only; run via Supabase)
 style.css        all styles. Uses --app-* CSS custom properties for theming.
 ```
@@ -67,7 +69,7 @@ There is no longer any feature→feature coupling.
   are *not* active (so timers / realtime channels / listeners are torn down),
   clears `#screen`, then calls the active tab's `renderX()`.
 - Page ids → tabs: `3` dday(timer, the default landing page), `4` weight, `6`
-  tier, `9` ranks, `8` timetable, `10` wiki (nav order; ids are not positions). Ids `0`/`1`/`2`/`5`/`7` are retired (홈/미니게임/그림판/
+  tier, `9` ranks, `8` timetable, `10` wiki, `11` calendar (second in the nav; ids are not positions). Ids `0`/`1`/`2`/`5`/`7` are retired (홈/미니게임/그림판/
   자산관리/프로필, all removed) — left unused rather than renumbering
   everything.
 - Theme: **one light theme, no dark mode and no toggle.** Every colour is an
@@ -106,7 +108,7 @@ first paint is what made tab switches feel slow.
 - Others read the session via `getCurrentSession()` and start Google sign-in
   via `signInWithGoogle()`.
 - Tabs that render differently once signed in (게임 티어 `6`, 시간표 `8`, 랭크
-  `9`, 위키 `10`) are
+  `9`, 위키 `10`, 캘린더 `11`) are
   whitelisted in `app.js`'s `initAuth(...)` callback so they re-render on
   login/logout.
 - `profiles` and `timetable` are public to *view*; editing (your own profile
@@ -127,6 +129,8 @@ per-user.
 | ranks | `game_accounts`, `game_rank_records` | account: `game`, `name`, `is_public`, `sort_order` (lowest = 본계). Visible if public or yours; records inherit their account's visibility, so making an account private hides its history too. Writes own only, and a record can only be filed under your own account. CHECKs encode Overwatch values (roles, tiers, division 1–5, progress 0–100; Top 500 has neither) |
 | wiki | `wiki_pages`, `wiki_revisions` | public read; members create/edit/delete pages. Saves go through the `wiki_save()` RPC (page update + revision in one transaction, refuses a stale base with `wiki_conflict`); history is append-only (no update/delete policy, cascade on page delete). Titles can't contain `[ ] | #` |
 | timetable | `timetable_courses` | public read (schedules are meant to be shared); insert/update/delete **own only** (`user_id = auth.uid()`); `days` is a `smallint[]` (multi-day courses), `start_minute`/`end_minute` step in 5s |
+
+| calendar | `calendars`, `calendar_follows`, `calendar_categories`, `calendar_items` | the only non-public tab data. `calendars` row = person turned it on (`visibility`, `is_active`); signed-in users see every active one, guests only 전체 공개 ones. Items are visible exactly when their category is. Writes own only; column privileges stop a follower accepting themselves |
 
 **Kept-but-unused backends.** These tables have no frontend on this site any
 more, but were deliberately left intact (with their data) rather than dropped:
@@ -204,6 +208,32 @@ Restoring that one button brings the tab back.
   버전 보기" or "내 내용으로 덮어쓰기". Revert = save an old revision's content
   with `p_revert`. The 대문 can't be deleted from the UI.
 - Seed content for 대문 is recorded in `migrations/20261025_wiki_seed_frontpage.sql`.
+
+## 캘린더 (`features/calendar.js`)
+
+Modelled on the Planit app's functions and layout (none of its artwork).
+
+- **Every entry is both schedule and to-do**: checkbox, one category (its
+  colour), up to 10 `#tags`, optional dates/times. No date = 언젠가. A done
+  entry stays where it is and shows a check, in the grid and the lists.
+- **Visibility is enforced by RLS, not the UI.** Levels: `public` ⊃ `members`
+  (any Google account — sign-up is open, so this is not "friends only") ⊃
+  `followers` (accepted) ⊃ `private`. A category's own level (null = same as
+  the calendar) can only *narrow* the calendar's: the stricter one wins, so
+  switching the calendar to 비공개 hides everything. Default: followers.
+  `canOpen()` in the client only picks which message to show.
+- **Follows**: request → owner accepts; either side can end it (row deleted).
+- **사용 중지** sets `is_active = false`: gone from everyone's list, data kept.
+- Activating inserts the `calendars` row; a trigger seeds four categories.
+  A category with entries can't be deleted (FK) — the UI moves them first.
+- Loaded data is dropped whenever the signed-in user changes
+  (`resetForUser()`), and a load that finishes after such a change is ignored,
+  so private entries never outlive the session that could see them.
+- Days are whole numbers (UTC day index), never local `Date`s. All of a
+  person's entries are loaded, 1000 rows per page, so tag counts are exact.
+- The month grid: day cells are full-height buttons; bars are laid over them in
+  lanes with `pointer-events: none`. Lanes past 4 (3 on phones) become "+n".
+- Not built yet: repeats, drag-to-select ranges, overlaying friends, search.
 
 ## 시간표 겹쳐보기 (`features/timetable.js`)
 
