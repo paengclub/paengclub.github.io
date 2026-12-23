@@ -104,8 +104,9 @@ function drawUsage(body, sheet) {
         sheetHead("캘린더 사용법", { right: closeButton(sheet) }),
         el("div", { class: "guide", "data-scroll": "" }, [
             el("ul", { class: "guide-list" }, [
-                line("tap", "날짜 누르기", "그날의 일정이 떠요. 같은 날짜를 한 번 더 누르면 새 일정을 적어요."),
-                line("drag", "날짜를 꾹 누른 채 끌기", "여러 날 이어지는 일정을 만들어요."),
+                line("tap", "날짜 누르기", "그날의 일정이 떠요."),
+                line("add", "날짜를 꾹 누르기", "바로 새 일정을 적어요. 누른 날짜를 한 번 더 눌러도 돼요."),
+                line("drag", "꾹 누른 채 옆으로 끌기", "여러 날 이어지는 일정을 만들어요."),
                 line("swipe", "달력을 좌우로 밀기", "이전 달과 다음 달로 넘어가요."),
                 line("row", "일정을 왼쪽으로 밀기", "삭제 버튼이 나와요. 꾹 눌러 끌면 순서가 바뀌어요.")
             ]),

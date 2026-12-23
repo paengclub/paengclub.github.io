@@ -2,7 +2,7 @@
 // the date sheet, and the category, visibility and follow sheets. Data goes
 // through features/calendar-data.js; the page itself is features/calendar.js.
 import { el, svg } from "/lib/dom.js";
-import { choose, closeButton, confirmSheet, openSheet, sheetHead, toast } from "/lib/sheet.js";
+import { choose, closeButton, confirmSheet, openSheet, segmented, sheetHead, toast } from "/lib/sheet.js";
 import { rowGestures } from "/lib/gestures.js";
 import { remember } from "/lib/motion.js";
 import {
@@ -35,6 +35,7 @@ const ICONS = {
     search: ["M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20"],
     more: ["M5.5 12h.01M12 12h.01M18.5 12h.01"],
     next: ["M9.5 5.5L16 12l-6.5 6.5"],
+    back: ["M14.5 5.5L8 12l6.5 6.5"],
     check: ["M5 12.5l4.5 4.5L19 7.5"],
     lock: ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"],
     grip: ["M5 9h14M5 15h14"],
@@ -53,21 +54,6 @@ export function avatar(id, size = "") {
     return url
         ? el("img", { class: `cal-avatar ${size}`, referrerpolicy: "no-referrer", src: url, alt: "" })
         : el("span", { class: `cal-avatar ${size}`, "aria-hidden": "true", text: [...displayName(id).trim()][0]?.toUpperCase() || "?" });
-}
-
-export function segmented(options, value, onPick, label = "") {
-    const at = options.findIndex(([key]) => key === value);
-    // a new number of choices is a new scene: the thumb has nothing to slide from
-    const row = el("div", {
-        class: "cal-segment", role: "group", "aria-label": label || null, "data-scene": `segment-${label}-${options.length}`, style: `--count:${options.length};--at:${at}`
-    }, [el("span", { class: "cal-segment-thumb", "data-move": "thumb" })]);
-    for (const [key, text] of options) {
-        row.appendChild(el("button", {
-            type: "button", class: key === value ? "active" : "", "aria-pressed": String(key === value), "data-focus": `${label}-${key}`, "data-watch": `${label}-${key}`, text,
-            onclick: () => onPick(key)
-        }));
-    }
-    return row;
 }
 
 export function failed(error) {

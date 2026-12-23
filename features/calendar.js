@@ -13,11 +13,11 @@ import { signInWithGoogle } from "/features/auth.js";
 import { drawMore } from "/features/calendar-more.js";
 import { el } from "/lib/dom.js";
 import { holidaysOn } from "/lib/holidays.js";
-import { calm, remember } from "/lib/motion.js";
+import { EASE, calm, remember } from "/lib/motion.js";
 import { dayRange, gestureActive, rowGestures, swipePages } from "/lib/gestures.js";
 import {
     closeAllSheets, closeButton, confirmSheet, hideToast, isPhone, keepFocus, onPhoneChange, openMenu, openSheet,
-    redrawSheets, sheetHead, toast
+    redrawSheets, segmented, sheetHead, toast
 } from "/lib/sheet.js";
 import {
     WEEKDAYS, clock, dayLabel, expand, fitWeek, inkOn, inOrder, makeDay, packWeek, partsOf, plainEntry, relativeLabel,
@@ -30,7 +30,7 @@ import {
 } from "/features/calendar-data.js";
 import {
     VISIBILITY, avatar, deleteEntry, editEntry, failed, followLists, icon, openCategories, openDetail, openFilter, openFollows,
-    openSharing, segmented, startNewEntry, visibilityOptions
+    openSharing, startNewEntry, visibilityOptions
 } from "/features/calendar-forms.js";
 
 const REFRESH_AFTER_MS = 5000;
@@ -39,6 +39,10 @@ let shell = null;
 let view = "month"; // phones only; wide screens always show the month
 let ownerId = null; // whose calendar is open
 let together = null; // Set of user ids while 함께 보기 is on, else null
+// Phones: someone else's calendar opens inside the 친구 tab, and every other tab
+// stays mine. visit is what is open there; own is where I was in my calendar.
+let visit = null; // { ownerId, together, month, selected, shown }
+let own = { month: null, selected: null };
 let month = null; // { year, month: 0-11 }
 let selected = null; // the chosen day; null = today, not highlighted
 let focusDay = null; // where the arrow keys are in the grid
@@ -62,11 +66,6 @@ function shownDay() {
 
 function shownOwners() {
     return together ? [...together].filter(canOpen) : ownerId && canOpen(ownerId) ? [ownerId] : [];
-}
-
-// whose entries the current view needs
-function neededOwners() {
-    return view === "todo" ? [myId()].filter((id) => id && canOpen(id)) : shownOwners();
 }
 
 function entriesBetween(from, to) {
@@ -110,6 +109,10 @@ function writeUrl(on = true) {
 // --- loading ---
 
 function resolveOwner() {
+    if (isPhone()) {
+        if (!visit?.shown) ownerId = myId();
+        return;
+    }
     if (ownerId && (ownerId === myId() || calendarOf(ownerId)?.is_active)) return;
     ownerId = myId() || store.calendars.find((row) => canOpen(row.user_id))?.user_id || null;
 }
@@ -119,13 +122,13 @@ async function reload() {
     try {
         if (!await loadBase()) return;
         resolveOwner();
-        const loaded = await Promise.all([...new Set([...shownOwners(), ...neededOwners()])].map(loadOwner));
+        const loaded = await Promise.all(shownOwners().map(loadOwner));
         if (loaded.includes(false)) return;
         loadError = false;
     } catch (error) {
         console.error("calendar load failed:", error.message);
         // with something already on screen a failed refresh can wait for the next one
-        loadError = neededOwners().length === 0 || neededOwners().some((id) => !store.owners.has(id));
+        loadError = shownOwners().length === 0 || shownOwners().some((id) => !store.owners.has(id));
     }
     draw();
 }
@@ -161,6 +164,14 @@ function selectDay(day) {
     if (isPhone() && !daySheet) openDaySheet();
 }
 
+// Holding a day: straight to a new entry, with the day marked behind the sheet.
+function addTo(day) {
+    selected = day;
+    focusDay = day;
+    draw();
+    startNewEntry(day, showSaved);
+}
+
 function goToday() {
     selected = null;
     focusDay = null;
@@ -169,24 +180,58 @@ function goToday() {
 }
 
 function openPerson(id) {
+    if (isPhone()) {
+        startVisit(id);
+        return;
+    }
     ownerId = id;
     together = null;
     browse = NO_FILTER;
-    showMonth();
+    draw();
+    reload();
 }
 
-// Back to the month: at once on wide screens, through its tab on phones.
-function showMonth() {
-    if (view === "month") {
-        draw();
-        reload();
-    } else openPage(11);
+function everyone() {
+    return new Set(store.calendars.map((row) => row.user_id).filter(canOpen));
+}
+
+// Phones: swaps what is on screen when the view changes (see visit and own).
+function turnTo(next) {
+    if (visit?.shown) Object.assign(visit, { ownerId, together, month, selected, shown: false });
+    else own = { month, selected };
+    view = next;
+    if (next === "friends" && visit) {
+        ({ ownerId, together, month, selected } = visit);
+        visit.shown = true;
+    } else {
+        ({ month, selected } = own);
+        ownerId = myId();
+        together = null;
+    }
+}
+
+function startVisit(id, all = null) {
+    visit = { ownerId: id, together: all, month: partsOf(today()), selected: null, shown: false };
+    turnTo("friends");
+    draw();
+    enterFrom(28);
+    reload();
+}
+
+function endVisit() {
+    turnTo("month"); // puts the visit away
+    visit = null;
+    turnTo("friends");
+}
+
+function enterFrom(x) {
+    if (!calm()) shell.animate([{ opacity: 0, translate: `${x}px 0` }, { opacity: 1, translate: "0 0" }], { duration: 200, easing: EASE });
 }
 
 function toggleTogether() {
-    if (together && isPhone()) ownerId = myId() || ownerId; // back to my own
-    together = together ? null : new Set(store.calendars.map((row) => row.user_id).filter(canOpen));
-    showMonth();
+    together = together ? null : everyone();
+    draw();
+    reload();
 }
 
 // --- people strip ---
@@ -195,7 +240,7 @@ function drawPeople() {
     const me = myId();
     const ids = otherPeople();
     const openable = [me, ...ids].filter((id) => id && canOpen(id));
-    // on phones people have their own tab; here they only say who is shown
+    // on phones this is only there for 함께 보기, to switch people on and off
     const phone = isPhone();
     return el("div", { class: "cal-people", "data-keep": "people" }, [
         ...(phone ? openable : [me, ...ids].filter(Boolean)).map((id) => {
@@ -225,9 +270,9 @@ function drawPeople() {
                 open ? null : icon("lock", 14)
             ]);
         }),
-        openable.length > 1 ? el("button", {
+        openable.length > 1 && !phone ? el("button", {
             type: "button", class: `cal-person cal-together${together ? " active" : ""}`, "aria-pressed": String(Boolean(together)),
-            "data-focus": "together", "data-watch": "together", text: phone ? "그만 보기" : "함께 보기", onclick: toggleTogether
+            "data-focus": "together", "data-watch": "together", text: "함께 보기", onclick: toggleTogether
         }) : null
     ]);
 }
@@ -236,16 +281,15 @@ function otherPeople() {
     return store.calendars.filter((row) => row.is_active && row.user_id !== myId()).map((row) => row.user_id);
 }
 
-// Phones: whose calendar this is, when it isn't mine, and the way back.
-function drawOwner() {
-    if (together) return drawPeople();
-    if (!ownerId || ownerId === myId()) return null;
-    return el("div", { class: "cal-owner" }, [
-        avatar(ownerId),
-        el("strong", { text: displayName(ownerId) }),
-        followButton(),
-        myId() ? el("button", { type: "button", class: "secondary-button compact", "data-focus": "mine", text: "내 캘린더", onclick: () => openPerson(myId()) }) : null
-    ]);
+// Phones: whose calendar is open in the 친구 tab, and the way back to the list.
+function visitHead() {
+    const back = el("button", { type: "button", class: "icon-button cal-back", "aria-label": "친구 목록으로", "data-focus": "back", onclick: () => {
+        endVisit();
+        draw();
+        enterFrom(-28);
+    } }, [icon("back", 22)]);
+    if (together) return el("div", { class: "cal-owner" }, [back, drawPeople()]);
+    return el("div", { class: "cal-owner" }, [back, avatar(ownerId), el("strong", { text: displayName(ownerId) }), followButton()]);
 }
 
 // --- toolbar ---
@@ -319,23 +363,27 @@ function followButton() {
 function drawToolbar() {
     const now = partsOf(today());
     const away = month.year !== now.year || month.month !== now.month;
+    // Phones turn the month by swiping, and add by holding a day or choosing it again.
+    const phone = isPhone();
     return el("div", { class: "cal-toolbar", "data-scene": "toolbar" }, [
+        // first, so that they stay under the pointer however long the title is
+        phone ? null : el("div", { class: "cal-step" }, [
+            el("button", { type: "button", "aria-label": "이전 달", "data-focus": "prev", text: "‹", onclick: () => goMonth(-1) }),
+            el("button", { type: "button", "aria-label": "다음 달", "data-focus": "next", text: "›", onclick: () => goMonth(1) })
+        ]),
         el("button", {
             type: "button", class: "cal-title", "data-focus": "title", "aria-haspopup": "dialog",
             "aria-label": `${month.year}년 ${month.month + 1}월, 월 선택`, onclick: (event) => openMonthPicker(event.currentTarget)
         }, [`${month.year === now.year ? "" : `${month.year}년 `}${month.month + 1}월`, el("span", { "aria-hidden": "true" })]),
-        el("div", { class: "cal-step" }, [
-            el("button", { type: "button", "aria-label": "이전 달", "data-focus": "prev", text: "‹", onclick: () => goMonth(-1) }),
-            el("button", { type: "button", "aria-label": "다음 달", "data-focus": "next", text: "›", onclick: () => goMonth(1) })
-        ]),
+        phone ? el("span", { class: "cal-spacer" }) : null,
         away ? el("button", { type: "button", class: "cal-today", "data-move": "today", text: "오늘", onclick: goToday }) : null,
-        el("span", { class: "cal-spacer" }),
-        isPhone() ? null : followButton(),
-        isMine() ? el("button", {
+        phone ? null : el("span", { class: "cal-spacer" }),
+        phone ? null : followButton(),
+        isMine() && !phone ? el("button", {
             type: "button", class: "cal-round cal-plus", "aria-label": `${dayLabel(shownDay())}에 할 일 추가`, "data-focus": "plus", text: "+",
             onclick: () => startNewEntry(shownDay(), showSaved)
         }) : null,
-        isPhone() ? null : el("button", {
+        phone ? null : el("button", {
             type: "button", class: "cal-round", "aria-label": "더보기", "data-focus": "more", "aria-haspopup": "dialog",
             onclick: (event) => openMore(event.currentTarget)
         }, [icon("more"), pendingRequests().length ? el("span", { class: "cal-alert", "aria-label": "새 팔로우 요청" }) : null])
@@ -459,7 +507,7 @@ function drawMonth() {
             draw(); // the new month is already where the finger left it
         }
     });
-    if (isMine()) dayRange(grid, { onPick: (from, to) => startNewEntry(from, showSaved, to), onTap: selectDay });
+    if (isMine()) dayRange(grid, { onPick: (from, to) => startNewEntry(from, showSaved, to), onHold: addTo });
     return node;
 }
 
@@ -797,11 +845,11 @@ function viewHead(title, right = null) {
     return el("header", { class: "cal-view-head" }, [el("h1", { text: title }), right]);
 }
 
-function drawTodo() {
+function drawTodo(head) {
     const late = overdueEntries(today()).length;
     const someday = somedayOf(myId()).length;
     return [
-        viewHead("할 일"),
+        head,
         segmented([["late", `지난 할 일${late ? ` ${late}` : ""}`], ["someday", `언젠가${someday ? ` ${someday}` : ""}`]], todoTab, (key) => {
             todoTab = key;
             draw();
@@ -837,10 +885,7 @@ function drawFriends() {
         viewHead("친구"),
         el("div", { class: "cal-results", "data-scroll": "", "data-keep": "friends", "data-scene": "friends" }, [
             ...(pendingRequests().length ? followLists(reload, ["requests"]) : []),
-            openable.length > 1 ? el("button", { type: "button", class: "cal-all", "data-move": "together", "data-focus": "together", onclick: () => {
-                together = null;
-                toggleTogether();
-            } }, [
+            openable.length > 1 ? el("button", { type: "button", class: "cal-all", "data-move": "together", "data-focus": "together", onclick: () => startVisit(me, everyone()) }, [
                 el("span", { class: "cal-all-faces", "aria-hidden": "true" }, openable.slice(0, 3).map((id) => avatar(id))),
                 el("span", {}, [el("strong", { text: "함께 보기" }), el("small", { text: `${openable.length}명의 일정을 한 달력에서 봐요` })]),
                 icon("next", 18)
@@ -862,16 +907,14 @@ function drawFriends() {
 
 // What fills the screen of a phone.
 function drawView() {
-    if (view === "friends") return drawFriends();
+    if (view === "friends" && !visit) return drawFriends();
     if (view === "more") return drawMore({ hasCalendar: Boolean(calendarOf(myId())?.is_active) });
-    const me = myId();
-    const ready = view === "todo" ? Boolean(me) && canOpen(me) : together !== null || (ownerId !== null && canOpen(ownerId));
-    const title = view === "todo" ? "할 일" : "모아보기";
-    const failedToLoad = loadError && neededOwners().some((id) => !store.owners.has(id));
-    if (!ready || failedToLoad) return [view === "month" ? drawOwner() : viewHead(title), drawClosed(view === "todo" ? me : ownerId)];
-    if (view === "month") return [drawOwner(), el("div", { class: "cal-frame" }, [el("div", { class: "cal-main" }, [drawToolbar(), drawMonth()])])];
-    if (neededOwners().some((id) => !store.owners.has(id))) return [viewHead(title), el("p", { class: "empty-line", text: "불러오는 중…" })];
-    return view === "todo" ? drawTodo() : [viewHead(title), drawOwner(), ...browseParts()];
+    const head = { month: null, todo: viewHead("할 일"), browse: viewHead("모아보기"), friends: visit && visitHead() }[view];
+    const missing = shownOwners().some((id) => !store.owners.has(id));
+    if (!together && !(ownerId && canOpen(ownerId)) || loadError && missing) return [head, drawClosed(ownerId)];
+    if (view === "month" || view === "friends") return [head, el("div", { class: "cal-frame" }, [el("div", { class: "cal-main" }, [drawToolbar(), drawMonth()])])];
+    if (missing) return [head, el("p", { class: "empty-line", text: "불러오는 중…" })];
+    return view === "todo" ? drawTodo(head) : [head, ...browseParts()];
 }
 
 // --- when there is no calendar to show ---
@@ -952,8 +995,6 @@ function scrollToTop() {
     if (view === "month") {
         selected = null;
         month = partsOf(today());
-        together = null;
-        ownerId = myId() || ownerId;
     }
     for (const node of shell.querySelectorAll("[data-scroll]")) node.scrollTop = 0;
 }
@@ -988,10 +1029,13 @@ export function cleanupCalendar() {
 
 // next: which view a phone shows. Moving between views keeps the page.
 export function renderCalendar(next = "month") {
-    const from = view;
-    view = next;
+    const again = view === next && Boolean(shell?.isConnected);
+    if (!isPhone()) view = "month";
+    else if (again && visit?.shown) endVisit(); // from a friend back to the list
+    else turnTo(next);
     if (useCurrentUser()) { // signed in or out: nothing of the old session may stay
         closeAllSheets();
+        visit = null;
         ownerId = null;
         together = null;
         loadError = false;
@@ -999,12 +1043,12 @@ export function renderCalendar(next = "month") {
         shell = null;
     }
     if (shell?.isConnected && stopListening) {
-        if (from === next) scrollToTop();
+        if (again) scrollToTop();
         closeAllSheets();
         hideToast();
         draw();
         shell.animate(calm() ? [] : [{ opacity: 0 }, { opacity: 1 }], 140);
-        if (neededOwners().some((id) => !store.owners.has(id)) || Date.now() - loadedAt > REFRESH_AFTER_MS) reload();
+        if (shownOwners().some((id) => !store.owners.has(id)) || Date.now() - loadedAt > REFRESH_AFTER_MS) reload();
         return;
     }
     if (!month) {
@@ -1018,6 +1062,11 @@ export function renderCalendar(next = "month") {
         onStoreChange(draw);
         const stopPhone = onPhoneChange(() => {
             daySheet?.close();
+            visit = null;
+            if (isPhone()) {
+                ownerId = myId();
+                together = null;
+            }
             draw();
         });
         document.addEventListener("visibilitychange", refreshOnReturn);

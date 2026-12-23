@@ -140,7 +140,7 @@ per-user.
 |---|---|---|
 | auth/profile | `profiles` | display_name, avatar_url, nickname, bio, mbti; avatars in `avatars` storage bucket; own row editable. Still live: `timetable` reads names/avatars from it |
 | tier | `tier_games` | public read; anyone (anon too) can insert (unranked) and move — anon's UPDATE is narrowed by column privileges to `tier, position`; logged-in members can also rename / re-image (full UPDATE) and delete. Images in `tier-games` bucket (anyone uploads, members delete). Realtime |
-| weight | `weight_people`, `weight_records` | public read; writes are admin/SQL only |
+| weight | `weight_people`, `weight_records`, `verified_users` | public read; people in `verified_users` (kept by SQL only) add records, and change or delete only those they added (`recorded_by`) |
 | ranks | `game_accounts`, `game_rank_records` | account: `game`, `name`, `is_public`, `sort_order` (lowest = 본계). Visible if public or yours; records inherit their account's visibility, so making an account private hides its history too. Writes own only, and a record can only be filed under your own account. CHECKs encode Overwatch values (roles, tiers, division 1–5, progress 0–100; Top 500 has neither) |
 | wiki | `wiki_pages`, `wiki_revisions` | public read; members create/edit/delete pages. Saves go through the `wiki_save()` RPC (page update + revision in one transaction, refuses a stale base with `wiki_conflict`); history is append-only (no update/delete policy, cascade on page delete). Titles can't contain `[ ] | #` |
 | timetable | `timetable_courses` | public read (schedules are meant to be shared); insert/update/delete **own only** (`user_id = auth.uid()`); `days` is a `smallint[]` (multi-day courses), `start_minute`/`end_minute` step in 5s |
@@ -257,7 +257,8 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   lanes with `pointer-events: none`. The month scrolls when a week overflows.
 - **Dragging across days** (own calendar only) opens the composer with that range.
   A mouse starts at once; a finger holds 220ms first, because a quick swipe turns
-  the month. `draw()` waits while `gestureActive()`.
+  the month; holding still for 600ms (or lifting on the same day) starts an entry
+  there. `draw()` waits while `gestureActive()`.
   A swipe pulls the next month in beside the current one (`swipePages`).
 - **Nothing jumps.** A redraw replaces the DOM, so a CSS transition can't bridge
   it; `remember(root)` before and `play()` after do (`lib/motion.js`). New markup
@@ -283,7 +284,9 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   `style.css`) the site is mostly 캘린더: `.tab-bar` at the bottom holds its five
   views, and every other page is reached through 전체, which reads the list from
   the wide navigation. In those views the header is hidden and nothing scrolls but
-  the lists; the other pages keep the header. Sheets slide up from the bottom edge, except those
+  the lists; the other pages keep the header. Someone else's calendar opens
+  *inside* 친구 (`visit` in `calendar.js`) and every other view stays mine;
+  `turnTo()` swaps the two. There are no month or + buttons. Sheets slide up from the bottom edge, except those
   opened with `popup: true` (the day's entries), which stay centred. Other tabs
   still use the older 720px block for their own layout.
 - Installable through `manifest.webmanifest` plus the `apple-*` tags in
@@ -347,7 +350,8 @@ that every plotted point is measured data.
 
 - **x axis** is real elapsed time from the first record to the last
   (`PX_PER_DAY`: 년 1, 주 5, 일 14). The timeline is as wide as the history needs and
-  pans by dragging (scrollbar hidden). A `.chart-track` div carries the full
+  pans by dragging (scrollbar hidden; fingers use native scrolling, a mouse the
+  drag code). A `.chart-track` div carries the full
   width; the canvas itself is viewport-sized, `position: sticky`, and redraws
   at an offset on every pan — so its backing store stays at full device pixel
   ratio at any span. (A timeline-wide canvas hit browser canvas-size limits

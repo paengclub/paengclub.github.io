@@ -574,6 +574,72 @@ textarea.form-control {
     margin-bottom: 18px;
 }
 
+.weight-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.weight-actions .primary-button {
+    flex: 0 0 auto;
+    min-height: 42px;
+}
+
+.weight-actions .primary-button[hidden] {
+    display: none;
+}
+
+/* 체중 기록 */
+.weight-value {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 0;
+    color: var(--app-text-soft);
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.weight-input {
+    width: 4.2ch;
+    padding: 0;
+    border: 0;
+    outline: none;
+    color: var(--app-text);
+    background: transparent;
+    font-size: 48px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    text-align: right;
+}
+
+/* as wide as the number, so that number and unit are centred together */
+@supports (field-sizing: content) {
+    .weight-input {
+        width: auto;
+        max-width: 5ch;
+        field-sizing: content;
+    }
+}
+
+.weight-input::placeholder {
+    color: var(--app-line-strong);
+}
+
+.weight-note {
+    margin: 0;
+    color: var(--app-text-soft);
+    font-size: 14px;
+    text-align: center;
+    word-break: keep-all;
+}
+
+.sheet-weight .primary-button {
+    flex: 0 0 auto;
+    min-height: 50px;
+}
+
 .weight-controls {
     display: flex;
     gap: 4px;
@@ -649,8 +715,10 @@ textarea.form-control {
     display: block;
     height: 100%;
     user-select: none;
-    /* vertical stays with the page; horizontal is ours to drag */
-    touch-action: pan-y;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    /* sideways the chart scrolls, up and down the page does */
+    touch-action: pan-x pan-y;
 }
 
 #weightChart.is-pannable {
@@ -2699,6 +2767,8 @@ h5.wiki-heading {
 }
 
 .cal-title {
+    user-select: none;
+    -webkit-user-select: none;
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -4383,7 +4453,17 @@ html.has-sheet {
     flex: 0 0 auto;
     align-items: center;
     gap: 10px;
-    padding: 8px 14px 0;
+    padding: 6px 14px 0 4px;
+}
+
+.cal-back {
+    color: var(--cal-text);
+}
+
+.cal-owner > .cal-people {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
 }
 
 .cal-owner strong {
@@ -4862,8 +4942,13 @@ html.has-sheet {
         grid-template-columns: 1fr;
     }
 
+    .weight-actions,
     .weight-controls {
-        width: 100%;
+        flex: 1;
+    }
+
+    .weight-header > .weight-actions {
+        flex: 1 0 100%;
     }
 
     .weight-controls button {
@@ -5163,11 +5248,6 @@ body {
         font-size: 22px;
     }
 
-    .cal-step {
-        box-shadow: none;
-    }
-
-    .cal-round,
     .cal-today {
         box-shadow: none;
         background: var(--app-surface-alt);

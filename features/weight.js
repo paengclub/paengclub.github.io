@@ -15,10 +15,16 @@
 // it stays readable while the plot moves under it.
 // No legend: people are told apart by line colour, and a dot's tooltip names
 // them.
+//
+// Verified users (table verified_users) get a 기록 button. The database decides
+// who may write; the button only follows it.
 // Exports renderWeightTracker, cleanupWeightTracker.
 import { supabase } from "/supabaseClient.js";
+import { getCurrentSession } from "/features/auth.js";
+import { dayLabel, toDateString, toDay, today } from "/lib/calendar-core.js";
 import { el } from "/lib/dom.js";
 import { cssVar, num } from "/lib/format.js";
+import { closeButton, openSheet, segmented, sheetHead, toast } from "/lib/sheet.js";
 
 const padding = {
     top: 22,
@@ -63,6 +69,7 @@ let emptyState = null;
 let activeView = DEFAULT_VIEW;
 let plottedPoints = [];
 let weightData = [];
+let verified = false; // may this user add records?
 let resizeHandler = null;
 let drag = null;
 let dragMoved = false;
@@ -440,6 +447,7 @@ function renderChart({ keepScroll = false } = {}) {
     emptyState.hidden = hasData;
     tooltip.hidden = true;
     syncControls();
+    document.getElementById("weightAdd").hidden = !verified || weightData.length === 0;
 
     if (!hasData) {
         ctx.clearRect(0, 0, rect.viewWidth, rect.height);
@@ -555,7 +563,7 @@ function syncControls() {
 }
 
 async function loadWeightData() {
-    const [peopleResult, recordsResult] = await Promise.all([
+    const [peopleResult, recordsResult, verifiedResult] = await Promise.all([
         supabase
             .from("weight_people")
             .select("id, name, goal, color, sort_order")
@@ -563,12 +571,16 @@ async function loadWeightData() {
             .order("name", { ascending: true }),
         supabase
             .from("weight_records")
-            .select("person_id, record_date, weight, memo")
-            .order("record_date", { ascending: true })
+            .select("person_id, record_date, weight, memo, recorded_by")
+            .order("record_date", { ascending: true }),
+        // only your own row is readable, so any row means yes
+        getCurrentSession() ? supabase.from("verified_users").select("user_id") : { data: [] }
     ]);
 
     if (peopleResult.error) throw peopleResult.error;
     if (recordsResult.error) throw recordsResult.error;
+
+    verified = Boolean(verifiedResult.data?.length);
 
     const recordsByPerson = new Map();
     for (const record of recordsResult.data || []) {
@@ -576,7 +588,8 @@ async function loadWeightData() {
         recordsByPerson.get(record.person_id).push({
             date: record.record_date,
             weight: num(record.weight),
-            memo: record.memo || ""
+            memo: record.memo || "",
+            mine: Boolean(record.recorded_by) && record.recorded_by === getCurrentSession()?.user?.id
         });
     }
 
@@ -587,6 +600,116 @@ async function loadWeightData() {
         color: person.color,
         records: recordsByPerson.get(person.id) || []
     }));
+}
+
+// --- adding a record --------------------------------------------------------
+
+const PERSON_KEY = "weight-person"; // whom this device recorded last
+
+// Puts a saved (or, with weight null, a deleted) record into the loaded data.
+function putRecord(personId, date, weight) {
+    const person = weightData.find((row) => row.id === personId);
+    if (!person) return;
+    person.records = person.records.filter((record) => record.date !== date);
+    if (weight !== null) person.records.push({ date, weight, memo: "", mine: true });
+    person.records.sort((a, b) => a.date.localeCompare(b.date));
+    if (canvas) renderChart();
+}
+
+// before: the weight that was there, or null. weight null deletes.
+async function saveRecord(personId, date, before, weight) {
+    const table = supabase.from("weight_records");
+    const query = weight === null ? table.delete().eq("person_id", personId).eq("record_date", date)
+        : before === null ? table.insert({ person_id: personId, record_date: date, weight })
+            : table.update({ weight }).eq("person_id", personId).eq("record_date", date);
+    const { data, error } = await query.select("id");
+    if (error) throw error;
+    // the database skips rows it refuses without calling it an error
+    if (!data?.length) throw new Error("no rows were changed");
+    putRecord(personId, date, weight);
+}
+
+function openRecordForm() {
+    let person = weightData.find((row) => row.id === localStorage.getItem(PERSON_KEY)) || weightData[0];
+    const now = toDateString(today());
+    const date = el("input", { type: "date", class: "form-control", max: now, min: "2000-01-01", value: now, "data-focus": "date", onchange: () => {
+        if (!date.value || date.value > now) date.value = now;
+        sheet.redraw();
+    } });
+    const weight = el("input", {
+        type: "text", inputmode: "decimal", class: "weight-input", maxlength: "5", placeholder: "0.0", "aria-label": "체중 (kg)", "data-focus": "weight", autocomplete: "off", enterkeyhint: "done",
+        oninput: () => {
+            weight.value = weight.value.replace(",", ".").replace(/[^\d.]/g, "");
+            sync();
+        },
+        onkeydown: (event) => {
+            if (event.key === "Enter" && !event.isComposing) save(value());
+        }
+    });
+    const status = el("p", { class: "weight-note", role: "status" });
+    const submit = el("button", { type: "button", class: "primary-button", onclick: () => save(value()) });
+    const remove = el("button", { type: "button", class: "text-action danger", text: "이 기록 삭제", onclick: () => save(null) });
+
+    const existing = () => person.records.find((record) => record.date === date.value) || null;
+    // one decimal is what the history has; anything a person can't weigh is a typo
+    const value = () => {
+        const entered = Math.round(Number(weight.value) * 10) / 10;
+        return weight.value && entered >= 20 && entered < 300 ? entered : undefined;
+    };
+    const sync = () => {
+        const there = existing();
+        const last = person.records.filter((record) => record.date < date.value).pop();
+        const locked = there && !there.mine;
+        status.textContent = locked ? `이 날짜에는 이미 ${kg(there.weight)} 기록이 있어요. 여기서 넣은 기록만 바꿀 수 있어요.`
+            : there ? `이 날짜에 넣은 ${kg(there.weight)} 기록을 바꿔요.`
+                : last ? `지난 기록 ${dayLabel(toDay(last.date))} · ${kg(last.weight)}` : "첫 기록이에요.";
+        submit.textContent = there && !locked ? "바꾸기" : "기록하기";
+        submit.disabled = Boolean(locked) || value() === undefined;
+        weight.disabled = Boolean(locked);
+        remove.hidden = !there?.mine;
+    };
+    const save = async (next) => {
+        if (next === undefined || submit.dataset.busy) return;
+        const { id } = person;
+        const day = date.value;
+        const before = existing()?.weight ?? null;
+        if (before === null && next === null || existing() && !existing().mine) return;
+        submit.dataset.busy = "true";
+        submit.disabled = true;
+        try {
+            await saveRecord(id, day, before, next);
+        } catch (error) {
+            console.error("weight save failed:", error.message);
+            delete submit.dataset.busy;
+            sync();
+            toast(error.code === "23505" ? "그 사이에 같은 날짜의 기록이 생겼어요. 새로고침해 주세요" : "저장하지 못했어요. 다시 시도해 주세요", { danger: true });
+            return;
+        }
+        localStorage.setItem(PERSON_KEY, id);
+        sheet.close();
+        toast(next === null ? "삭제했어요" : `${kg(next)} 기록했어요`, { action: "실행 취소", run: () => {
+            saveRecord(id, day, next, before).catch(() => toast("되돌리지 못했어요. 다시 시도해 주세요", { danger: true }));
+        } });
+    };
+
+    const sheet = openSheet({
+        label: "체중 기록",
+        className: "sheet-weight",
+        draw: (body, self) => {
+            body.replaceChildren(
+                sheetHead("체중 기록", { right: closeButton(self) }),
+                weightData.length > 1 ? segmented(weightData.map((row) => [row.id, row.name]), person.id, (id) => {
+                    person = weightData.find((row) => row.id === id);
+                    self.redraw();
+                }, "누구의 기록") : el("strong", { text: person.name }),
+                el("label", { class: "weight-value" }, [weight, el("span", { text: "kg" })]),
+                el("label", { class: "cal-field" }, [el("span", { text: "날짜" }), date]),
+                status, submit, remove
+            );
+            sync();
+        }
+    });
+    weight.focus({ preventScroll: true });
 }
 
 function renderShell() {
@@ -604,7 +727,10 @@ function renderShell() {
     panel.append(
         el("div", { class: "section-header weight-header" }, [
             el("div", {}, [el("h1", { class: "section-title", text: "체중" })]),
-            controls
+            el("div", { class: "weight-actions" }, [
+                controls,
+                el("button", { type: "button", id: "weightAdd", class: "primary-button compact", hidden: "", text: "+ 기록", onclick: openRecordForm })
+            ])
         ]),
         el("section", { class: "weight-chart-shell", "aria-label": "체중 추이 그래프" }, [
             el("div", { class: "chart-wrap" }, [
@@ -644,9 +770,11 @@ function bindControls() {
         showTooltip(nearestPoint(event));
     });
 
-    // Grab-and-drag panning, in place of a scrollbar.
+    // Grab-and-drag panning with a mouse, in place of a scrollbar. Fingers use the
+    // browser's own scrolling (touch-action in style.css): it glides on, and a drag
+    // that starts slightly slanted is not lost to the page.
     canvas.addEventListener("pointerdown", (event) => {
-        if (event.pointerType === "mouse" && event.button !== 0) return;
+        if (event.pointerType !== "mouse" || event.button !== 0) return;
         if (scroller.scrollWidth <= scroller.clientWidth) return;
         drag = { x: event.clientX, from: scroller.scrollLeft };
         dragMoved = false;

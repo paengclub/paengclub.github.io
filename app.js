@@ -89,7 +89,7 @@ async function init() {
     // (owner controls vs. login known up front) instead of rendering as a
     // guest and then re-rendering the whole page once the session resolves.
     await initAuth(function() {
-        if (current_rendered_page in VIEWS || [6, 8, 9, 10].includes(current_rendered_page)) myRenderFunction();
+        if (current_rendered_page in VIEWS || [4, 6, 8, 9, 10].includes(current_rendered_page)) myRenderFunction();
     }, myRenderFunction);
 
     if (!tabChosen && getCurrentSession()) current_rendered_page = 11;
