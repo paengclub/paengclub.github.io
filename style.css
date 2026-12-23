@@ -170,6 +170,27 @@ ul {
     margin-left: auto;
 }
 
+.install-button {
+    flex: 0 0 auto;
+    min-height: 36px;
+    margin-left: auto;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--app-radius-pill);
+    color: var(--app-primary);
+    background: var(--app-primary-weak);
+    font-size: 0.87rem;
+    font-weight: 700;
+}
+
+.install-button[hidden] {
+    display: none;
+}
+
+.install-button:not([hidden]) + .auth-area {
+    margin-left: 0;
+}
+
 .app-main {
     padding: 28px 0 64px;
 }
@@ -2685,8 +2706,7 @@ h5.wiki-heading {
     border: 0;
     border-radius: var(--app-radius-pill);
     color: var(--cal-text);
-    background: #ffffff;
-    box-shadow: var(--cal-shadow);
+    background: var(--app-surface-alt);
 }
 
 .cal-step {
@@ -2848,6 +2868,32 @@ h5.wiki-heading {
     background: var(--cal-selected);
 }
 
+/* days being dragged over for a new range (dayRange in lib/gestures.js) */
+.cal-weeks {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.cal-weeks.picking {
+    cursor: grabbing;
+}
+
+.cal-day.picked {
+    border-radius: 0;
+    background: color-mix(in srgb, var(--cal-primary) 16%, #ffffff);
+}
+
+.cal-day.picked-first {
+    border-top-left-radius: 10px;
+    border-bottom-left-radius: 10px;
+}
+
+.cal-day.picked-last {
+    border-top-right-radius: 10px;
+    border-bottom-right-radius: 10px;
+}
+
 .cal-day.now span {
     color: #ffffff;
     background: var(--cal-primary);
@@ -2859,7 +2905,7 @@ h5.wiki-heading {
 }
 
 @media (hover: hover) {
-    .cal-day:hover:not(.selected) {
+    .cal-day:hover:not(.selected, .picked) {
         background: #f8f8fa;
     }
 
@@ -2867,7 +2913,7 @@ h5.wiki-heading {
     .cal-round:hover,
     .cal-today:hover,
     .cal-title:hover {
-        background: var(--cal-selected);
+        background: var(--app-line);
     }
 }
 
@@ -2907,15 +2953,16 @@ h5.wiki-heading {
     background: var(--cal-selected);
 }
 
-/* day panel: a white sheet lying over the month's right edge */
+/* day panel: a line, not a shadow, sets it off; the month's sticky weekday row
+   would cut a shadow off with a hard edge (same reason the buttons are flat) */
 .cal-panel {
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
     padding: 18px 20px 24px;
+    border-left: 1px solid var(--app-line);
     background: #ffffff;
-    box-shadow: -6px 0 24px rgba(0, 0, 0, 0.05);
 }
 
 .cal-panel-head {
@@ -3254,6 +3301,86 @@ html.has-sheet {
     width: min(100%, 340px);
 }
 
+/* phone guide (features/install.js) */
+.guide-intro {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 0 16px;
+}
+
+.guide-intro img {
+    flex: 0 0 auto;
+    border-radius: 13px;
+}
+
+.guide-intro p,
+.guide-note {
+    margin: 0;
+    color: var(--app-text-soft);
+    font-size: 15px;
+    word-break: keep-all;
+}
+
+.guide-note {
+    padding-top: 14px;
+    font-size: 14px;
+    text-align: center;
+}
+
+.guide-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin: 0;
+    padding: 8px 0;
+    list-style: none;
+}
+
+.guide-list li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.guide-icon {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    color: var(--app-primary);
+    background: var(--app-primary-weak);
+}
+
+.guide-list strong,
+.guide-list small {
+    display: block;
+    word-break: keep-all;
+}
+
+.guide-list strong {
+    font-size: 15px;
+}
+
+.guide-list small {
+    color: var(--cal-sub);
+    font-size: 13px;
+}
+
+.guide-actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 6px;
+}
+
+.guide-actions button {
+    min-height: 50px;
+}
+
 .sheet-head {
     display: grid;
     flex: 0 0 auto;
@@ -3271,6 +3398,13 @@ html.has-sheet {
 
 .sheet-head-title {
     min-width: 0;
+}
+
+.sheet-head-title small {
+    display: block;
+    color: var(--cal-sub);
+    font-size: 13px;
+    text-align: center;
 }
 
 .sheet-head-title h2 {
@@ -4407,13 +4541,7 @@ body {
     }
 
     .cal-step {
-        box-shadow: none;
-    }
-
-    .cal-round,
-    .cal-today {
-        box-shadow: none;
-        background: var(--app-surface-alt);
+        background: transparent;
     }
 
     .cal-today {
@@ -4446,7 +4574,7 @@ body {
         letter-spacing: -0.03em;
     }
 
-    /* every sheet comes up from the bottom edge */
+    /* sheets come up from the bottom edge, except the popups further down */
     .sheet {
         align-items: flex-end;
         padding: calc(8px + env(safe-area-inset-top)) 0 0;
@@ -4493,8 +4621,34 @@ body {
         padding: 2px 16px calc(16px + env(safe-area-inset-bottom));
     }
 
+    /* a popup stays a card in the middle of the screen */
+    .sheet.popup {
+        align-items: center;
+        padding: calc(16px + env(safe-area-inset-top)) 20px calc(16px + env(safe-area-inset-bottom));
+    }
+
+    .sheet.popup .sheet-panel {
+        width: min(100%, 420px);
+        border-radius: 20px;
+        transition: opacity 0.15s ease-in, transform 0.15s ease-in;
+        animation: sheet-pop 0.18s ease-out;
+    }
+
+    .sheet.popup.closing .sheet-panel {
+        opacity: 0;
+        transform: scale(0.97) !important;
+    }
+
+    .popup .sheet-grip {
+        display: none;
+    }
+
+    .popup .sheet-body {
+        padding: 12px 16px 16px;
+    }
+
     .sheet-day .sheet-panel {
-        height: 60%;
+        height: clamp(min(100%, 340px), 68%, 560px);
     }
 
     .sheet-page .sheet-panel {

@@ -100,23 +100,24 @@ export function whenLabel(item) {
 let lastCategoryId = null; // a new entry starts from the category used last
 
 // day: where the new entry goes (null = 언젠가). The category is asked first.
-export function startNewEntry(day, onSaved) {
+export function startNewEntry(day, onSaved, end = day) {
     const own = categoriesOf(myId());
     if (own.length === 0) {
-        openComposer({ day, categoryId: null, onSaved });
+        openComposer({ day, end, categoryId: null, onSaved });
         return;
     }
-    pickCategory(lastCategoryId, (categoryId) => openComposer({ day, categoryId, onSaved }));
+    const range = end === day ? "" : `${dayLabel(day)} – ${dayLabel(end)}`;
+    pickCategory(lastCategoryId, (categoryId) => openComposer({ day, end, categoryId, onSaved }), { note: range });
 }
 
-function pickCategory(current, onPick, { allowNone = false } = {}) {
+function pickCategory(current, onPick, { allowNone = false, note = "" } = {}) {
     openSheet({
         label: "카테고리 선택",
         className: "sheet-pick",
         draw: (body, sheet) => {
             const own = categoriesOf(myId());
             body.replaceChildren(
-                sheetHead("카테고리 선택", { right: el("button", { class: "text-action", type: "button", text: "편집", onclick: openCategories }) }),
+                sheetHead("카테고리 선택", { sub: note ? el("small", { text: note }) : null, right: el("button", { class: "text-action", type: "button", text: "편집", onclick: openCategories }) }),
                 el("div", { class: "cal-pick-grid" }, [...own, ...(allowNone || own.length === 0 ? [NO_CATEGORY] : [])].map((row) => el("button", {
                     type: "button",
                     class: row.id === current ? "active" : "",
@@ -134,11 +135,11 @@ function pickCategory(current, onPick, { allowNone = false } = {}) {
 
 // A draft is what the composer edits. `when` is one of none / single / range /
 // repeat / multi (the date sheet's tabs).
-function draftFrom(item, day) {
+function draftFrom(item, day, lastDay = day) {
     if (!item) {
         return {
             title: "", memo: "", checklist: [], tags: [],
-            when: day === null ? "none" : "single", start: day, end: day, dates: [],
+            when: day === null ? "none" : lastDay > day ? "range" : "single", start: day, end: lastDay, dates: [],
             repeat: "weekly", weekdays: [], until: null, startMinute: null, endMinute: null
         };
     }
@@ -201,10 +202,10 @@ function valuesFrom(draft, categoryId, title, tags, time) {
 // entry: what is being edited, or null for something new.
 // only: true = change just this date of a repeating entry (title and memo).
 // move(step): given when the entry can be reordered; puts it one place up/down.
-export function openComposer({ entry = null, only = false, day = null, categoryId = null, onSaved = null, move = null }) {
+export function openComposer({ entry = null, only = false, day = null, end = day, categoryId = null, onSaved = null, move = null }) {
     const item = entry?.item || null;
     let category = item ? item.category_id : categoryId;
-    const draft = draftFrom(item, day);
+    const draft = draftFrom(item, day, end);
     if (only) {
         draft.title = entry.title;
         draft.memo = entry.memo;

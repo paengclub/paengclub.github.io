@@ -1,14 +1,15 @@
 // features/calendar.js — 캘린더, a Planit-style calendar and to-do list. This file
-// is the page: people strip, month grid, day panel (a bottom sheet on phones)
+// is the page: people strip, month grid, day panel (a popup on phones)
 // and the list sheets behind the ••• menu.
 //   lib/calendar-core.js        dates, repeats, order, lane packing (tested)
 //   features/calendar-data.js   loading and saving, who may open what
 //   features/calendar-forms.js  composer, date sheet, category/sharing sheets
 // Exports renderCalendar, cleanupCalendar.
 import { signInWithGoogle } from "/features/auth.js";
+import { openUsage } from "/features/install.js";
 import { el } from "/lib/dom.js";
 import { holidaysOn } from "/lib/holidays.js";
-import { rowGestureActive, rowGestures, swipeable } from "/lib/gestures.js";
+import { dayRange, gestureActive, rowGestures, swipeable } from "/lib/gestures.js";
 import {
     closeAllSheets, closeButton, confirmSheet, hideToast, isPhone, keepFocus, onPhoneChange, openMenu, openSheet,
     redrawSheets, sheetHead, toast
@@ -250,7 +251,8 @@ function openMore(anchor) {
         mine && { label: "캘린더에 표시할 항목", run: openFilter },
         mine && { label: "카테고리 편집", run: openCategories },
         myId() && { label: "팔로우", note: requests ? `요청 ${requests}` : "", run: () => openFollows(reload) },
-        mine && { label: "공개 설정", run: openSharing }
+        mine && { label: "공개 설정", run: openSharing },
+        isPhone() && { label: "사용법", run: openUsage }
     ]);
 }
 
@@ -346,7 +348,7 @@ function drawWeek(week, entries) {
                 "data-day": day,
                 "data-focus": `day-${day}`,
                 tabindex: "-1",
-                title: own.map((entry) => entry.title).join("\n") || null,
+                title: isPhone() ? null : own.map((entry) => entry.title).join("\n") || null,
                 "aria-label": [`${dayLabel(day)}`, day === now ? "오늘" : "", names[column], `할 일 ${own.length}개`].filter(Boolean).join(", "),
                 "aria-pressed": String(day === selected),
                 onclick: () => selectDay(day)
@@ -389,6 +391,7 @@ function drawMonth() {
         grid
     ]);
     swipeable(node, goMonth);
+    if (isMine()) dayRange(grid, { onPick: (from, to) => startNewEntry(from, showSaved, to), onTap: selectDay });
     return node;
 }
 
@@ -533,6 +536,7 @@ function openDaySheet() {
     daySheet = openSheet({
         label: "일별 할 일",
         className: "sheet-day",
+        popup: true,
         onclose: () => { daySheet = null; },
         draw: (body, sheet) => body.replaceChildren(...drawPanel(closeButton(sheet)))
     });
@@ -735,7 +739,7 @@ function drawClosed() {
 
 function draw() {
     if (!shell?.isConnected) return;
-    if (rowGestureActive()) { // don't pull a row out from under a finger
+    if (gestureActive()) { // don't pull a row or a day out from under a finger
         setTimeout(draw, 300);
         return;
     }

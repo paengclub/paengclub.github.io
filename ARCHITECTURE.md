@@ -37,10 +37,11 @@ codebase without reading every file.
   holidays.js    Korean public holidays 2026–2031 incl. substitutes (add a year = 3 lunar dates)
   calendar-core.js  pure calendar logic: dates, repeats, order, lanes, time/#tag parsing
   sheet.js       bottom sheets / dialogs / menus / confirms / toasts (one component)
-  gestures.js    touch: horizontal swipe, swipe-to-reveal, hold-to-reorder
+  gestures.js    touch: horizontal swipe, swipe-to-reveal, hold-to-reorder;
+                 dayRange (drag across days, mouse too)
 /features        one module per tab; each renders into #screen and cleans up
   auth.js        Google auth/session + the profile-edit screen. Owns the session.
-  timer.js       디데이 (D-day / rank progress bars) — the landing tab
+  timer.js       디데이 (D-day / rank progress bars) — the landing tab for guests
   weight.js      체중 (weight chart, 년/주/일 buckets), reads from Supabase
   tier.js        게임 티어 (drag-and-drop tier list, member edit/delete), realtime + poll
   timetable.js   시간표 (Everytime-style weekly class grid, public view / owner edit, 겹쳐보기 overlay)
@@ -49,6 +50,7 @@ codebase without reading every file.
   calendar.js    캘린더 page: month grid, day panel, lists behind the ••• menu
   calendar-data.js   its data: loading, saving, undo, who may open what
   calendar-forms.js  its input screens: composer, date sheet, categories, sharing, follows
+  install.js     phone guide: add to home screen + how to use the calendar
 /tests           `node --test` from the repo root (pure logic only, no dependencies)
 manifest.webmanifest  makes the site installable as an app (icons in /images)
 /migrations      applied SQL, one file per change (record only; run via Supabase)
@@ -65,8 +67,8 @@ Two exceptions, both intentional and pre-existing:
 - `features/timer.js` imports `current_rendered_page` from `/app.js` (a small
   circular edge; keep `app.js` at root so this keeps resolving).
 
-There is no longer any feature→feature coupling (the three `calendar*.js` files
-are one feature).
+There is no other feature→feature coupling, except that 캘린더's ••• menu opens
+the guide in `install.js` (the three `calendar*.js` files are one feature).
 
 ## The app shell (`app.js`)
 
@@ -76,8 +78,8 @@ are one feature).
 - `myRenderFunction()` first calls each feature's `cleanupX()` for the tabs that
   are *not* active (so timers / realtime channels / listeners are torn down),
   clears `#screen`, then calls the active tab's `renderX()`.
-- Page ids → tabs: `3` dday(timer, the default landing page), `4` weight, `6`
-  tier, `9` ranks, `8` timetable, `10` wiki, `11` calendar (second in the nav; ids are not positions). Ids `0`/`1`/`2`/`5`/`7` are retired (홈/미니게임/그림판/
+- Page ids → tabs: `3` dday(timer, where guests land), `4` weight, `6`
+  tier, `9` ranks, `8` timetable, `10` wiki, `11` calendar (where signed-in users land; second in the nav; ids are not positions). Ids `0`/`1`/`2`/`5`/`7` are retired (홈/미니게임/그림판/
   자산관리/프로필, all removed) — left unused rather than renumbering
   everything.
 - Theme: **one light theme, no dark mode and no toggle.** Every colour is an
@@ -248,16 +250,28 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   `data-keep` keys so focus and scroll positions survive that.
 - The month grid: day cells are full-height buttons; chips are laid over them in
   lanes with `pointer-events: none`. The month scrolls when a week overflows.
+- **Dragging across days** (own calendar only) opens the composer with that range.
+  A mouse starts at once; a finger holds 220ms first, because a quick swipe turns
+  the month. `draw()` waits while `gestureActive()`.
+- No soft shadows inside the frame: the sticky weekday row is opaque and cuts
+  them off with a hard edge. Buttons are flat grey, the panel has a line.
 - Not built: reminders, copying a friend's entry, statistics.
 
 ## Phones and the installed app
 
 - **Below 768px** (the breakpoint in `lib/sheet.js` and the last block of
   `style.css`) the nav tabs are a fixed bar at the bottom, 캘린더 fills the space
-  between the bars, and every sheet slides up from the bottom edge. Other tabs
+  between the bars, and sheets slide up from the bottom edge, except those
+  opened with `popup: true` (the day's entries), which stay centred. Other tabs
   still use the older 720px block for their own layout.
 - Installable through `manifest.webmanifest` plus the `apple-*` tags in
   `index.html`. There is no service worker, so it needs a connection.
+- `features/install.js` shows the install steps once per phone browser
+  (`localStorage` `guide-install`) and the usage tips once in the installed app
+  (`guide-usage`). The steps depend on the user agent: iOS, Samsung Internet,
+  other Android (one tap when `beforeinstallprompt` fired), or an in-app browser
+  such as KakaoTalk, where neither installing nor Google login works. The header's
+  앱 설치 button and 캘린더 ••• → 사용법 open them again.
 - Sheets are native `<dialog>`s sized to the *visual* viewport
   (`--view-height`), or the on-screen keyboard would cover them.
 - Keep inputs at 16px or more (iOS zooms in otherwise), touch targets at 44px,

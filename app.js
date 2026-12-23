@@ -3,18 +3,21 @@
 // render*/cleanup* pair (see myRenderFunction + ARCHITECTURE.md).
 import {itineraries, members} from "/data.js";
 import {cleanupTimer, renderTimer} from "/features/timer.js";
-import {initAuth} from "/features/auth.js";
+import {getCurrentSession, initAuth} from "/features/auth.js";
 import {cleanupWeightTracker, renderWeightTracker} from "/features/weight.js";
 import {cleanupGameTier, renderGameTier} from "/features/tier.js";
 import {cleanupTimetable, renderTimetable as renderTimetableGrid} from "/features/timetable.js";
 import {cleanupRanks, renderRanks} from "/features/ranks.js";
 import {cleanupWiki, renderWiki} from "/features/wiki.js";
 import {cleanupCalendar, renderCalendar} from "/features/calendar.js";
+import {initInstallGuide} from "/features/install.js";
 
 document.body.onload = init;
-// 3 (디데이) is the landing page. Ids 0/1/2/5/7 are retired (홈/미니게임/
+// Landing page: 3 (디데이) for guests, 11 (캘린더) once signed in — see init().
+// Ids 0/1/2/5/7 are retired (홈/미니게임/
 // 그림판/자산관리/프로필) — left unused rather than renumbering the rest.
 let current_rendered_page = 3;
+let tabChosen = false; // a tab clicked while the session loads beats the landing page
 // the calendar keeps its month and date in the address (?tab=calendar&month=…)
 if (new URLSearchParams(location.search).get("tab") === "calendar") current_rendered_page = 11;
 
@@ -44,6 +47,7 @@ function preprocessed() {
 
 function onButtonClick(buttonContent) {
     current_rendered_page = Number(buttonContent);
+    tabChosen = true;
     myRenderFunction();
 }
 
@@ -73,7 +77,9 @@ async function init() {
         if ([6, 8, 9, 10, 11].includes(current_rendered_page)) myRenderFunction();
     });
 
+    if (!tabChosen && getCurrentSession()) current_rendered_page = 11;
     myRenderFunction();
+    initInstallGuide();
 }
 
 function myRenderFunction() {
