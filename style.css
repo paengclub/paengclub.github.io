@@ -3557,12 +3557,107 @@ html.has-sheet {
     background: #ffffff;
 }
 
+.sheet-compose .sheet-body {
+    --pad: 16px;
+    gap: 8px;
+    padding: 14px var(--pad) 12px;
+}
+
 .sheet-pick .sheet-panel {
     width: min(100%, 420px);
 }
 
 .sheet-choice .sheet-panel {
     width: min(100%, 340px);
+}
+
+/* 버전 정보 (features/update.js) */
+.version-now {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 14px;
+}
+
+.version-now img {
+    border-radius: 12px;
+}
+
+.version-now strong,
+.version-now small {
+    display: block;
+}
+
+.version-now strong {
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.version-now small {
+    color: var(--cal-sub);
+    font-size: 13px;
+}
+
+.version-now small.waiting {
+    color: var(--app-primary);
+    font-weight: 700;
+}
+
+.sheet-version .primary-button {
+    flex: 0 0 auto;
+}
+
+.version-list section {
+    padding: 12px 0;
+    border-top: 1px solid var(--app-line);
+}
+
+.version-list header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.version-list header small {
+    color: var(--cal-sub);
+    font-size: 12px;
+}
+
+.version-list ul {
+    padding-left: 16px;
+    color: var(--app-text-soft);
+    font-size: 14px;
+    list-style: disc;
+}
+
+.version-list li {
+    margin: 2px 0;
+    word-break: keep-all;
+}
+
+.version-shell p {
+    margin: 0;
+    font-size: 14px;
+    word-break: keep-all;
+}
+
+.version-shell .text-action {
+    margin-left: -8px;
+    color: var(--app-primary);
+}
+
+.guide-lead {
+    margin: 0;
+    padding-bottom: 8px;
+    color: var(--app-text-soft);
+    font-size: 14px;
+    word-break: keep-all;
+}
+
+.guide-icon {
+    font-weight: 800;
 }
 
 /* phone guide (features/install.js) */
@@ -3828,6 +3923,7 @@ html.has-sheet {
     display: flex;
     align-items: center;
     gap: 6px;
+    width: max-content;
     max-width: calc(100vw - 32px);
     min-height: 48px;
     padding: 0 18px;
@@ -3954,7 +4050,7 @@ html.has-sheet {
 
 .cal-pick-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+    grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
     gap: 8px;
 }
 
@@ -4094,8 +4190,10 @@ html.has-sheet {
     gap: 6px;
 }
 
+/* the first symbol, not its button, lines up with the text */
 .cal-compose-tools {
     display: flex;
+    margin-left: -10px;
     flex-wrap: wrap;
     align-items: center;
     gap: 2px;
@@ -4543,134 +4641,99 @@ html.has-sheet {
     min-height: 32px;
 }
 
-/* the one-line input under a day (wide screens) */
-.cal-quick {
+/* the form that is always there under the day (wide screens) */
+.cal-add-form {
     display: flex;
     flex: 0 0 auto;
-    align-items: center;
-    gap: 2px;
-    min-height: 50px;
-    margin-top: 12px;
-    padding: 0 6px 0 4px;
-    border-radius: 14px;
-    background: var(--cal-field);
-    transition: background 0.15s ease, box-shadow 0.15s ease;
-}
-
-.cal-quick:focus-within {
-    background: #ffffff;
-    box-shadow: 0 0 0 2px var(--cat), 0 4px 16px rgba(0, 0, 0, 0.06);
-}
-
-.cal-quick-dot {
-    display: grid;
-    flex: 0 0 auto;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border: 0;
-    border-radius: 10px;
-    background: transparent;
-}
-
-.cal-quick-dot:hover {
-    background: rgba(0, 0, 0, 0.05);
-}
-
-.cal-quick-input {
-    flex: 1;
-    min-width: 0;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    outline: none;
-    color: var(--cal-text);
-    background: transparent;
-    font-size: 14px;
-    font-weight: 500;
-}
-
-.cal-quick-input::placeholder {
-    color: #74757b;
-}
-
-/* what comes after the chosen day */
-.cal-ahead {
-    display: flex;
     flex-direction: column;
-    margin-top: 14px;
-    padding-top: 16px;
-    border-top: 1px solid #f0f1f3;
+    gap: 6px;
+    max-height: 60%;
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--cat) 11%, #ffffff);
+    overflow: hidden auto;
+    scrollbar-width: none;
+    transition: background 0.2s ease, box-shadow 0.15s ease;
 }
 
-.cal-ahead h3 {
-    margin-bottom: 6px;
-    color: var(--cal-sub);
-    font-size: 12px;
-    font-weight: 700;
+.cal-add-form:focus-within {
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cat) 75%, #ffffff);
 }
 
-.cal-ahead button {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 48px;
-    margin: 0 -8px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: 10px;
-    color: var(--cal-text);
-    background: transparent;
-    text-align: left;
+.cal-add-form > [hidden] {
+    display: none;
 }
 
-.cal-ahead button:hover {
-    background: #f6f7f9;
-}
-
-.cal-ahead time {
-    width: 26px;
-    color: var(--cal-sub);
-    font-size: 11px;
-    line-height: 1.25;
-    text-align: center;
-}
-
-.cal-ahead time b {
-    display: block;
-    color: var(--cal-text);
+.cal-add-form .cal-compose-title {
+    min-height: 36px;
     font-size: 16px;
 }
 
-.cal-ahead i {
-    align-self: stretch;
-    flex: 0 0 auto;
-    width: 4px;
-    margin: 9px 0;
-    border-radius: 2px;
-    background: var(--cat);
+.cal-add-form ::placeholder {
+    color: #797a7d;
 }
 
-.cal-ahead span {
-    min-width: 0;
+.cal-add-form .cal-compose-memo,
+.cal-add-form .cal-compose-tags,
+.cal-add-form .cal-compose-check input {
+    font-size: 14px;
 }
 
-.cal-ahead strong,
-.cal-ahead small {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
+.cal-add-form .cal-compose-when,
+.cal-compose-option {
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 10px;
+    font-size: 12px;
 }
 
-.cal-ahead strong {
-    font-size: 13px;
+.cal-compose-options {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+/* every category at hand */
+.cal-compose-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    border: 0;
+    color: var(--app-text-soft);
+    background: rgba(255, 255, 255, 0.75);
     font-weight: 600;
 }
 
-.cal-ahead small {
-    color: var(--cal-sub);
-    font-size: 12px;
+.cal-compose-option .cal-dot {
+    width: 10px;
+    height: 10px;
+}
+
+.cal-compose-option.active {
+    color: var(--cal-text);
+    background: #ffffff;
+    box-shadow: inset 0 0 0 1.5px var(--cat);
+}
+
+.cal-compose-option:hover {
+    background: #ffffff;
+}
+
+.cal-add-form .cal-compose-bar {
+    background: transparent;
+}
+
+.cal-add-form .cal-send {
+    width: 38px;
+    height: 38px;
+}
+
+.cal-add-form .cal-compose-tools .icon-button {
+    width: 38px;
+    height: 38px;
 }
 
 /* the lists in the right panel */
@@ -4691,12 +4754,6 @@ html.has-sheet {
 
 .cal-panel > .cal-results:has(> .cal-card) {
     gap: 8px;
-}
-
-.cal-new {
-    min-height: 42px;
-    padding: 0 18px;
-    border-radius: var(--app-radius-pill);
 }
 
 /* three columns: people and categories, month, day (features/calendar-side.js) */
@@ -5745,7 +5802,7 @@ body {
         width: 100%;
         max-width: 100%;
         border-radius: 26px;
-        transition: height 0.22s ease-out, max-width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.18s ease-out, background 0.2s ease;
+        transition: height 0.22s ease-out, transform 0.18s ease-out, background 0.2s ease;
         animation: sheet-up 0.22s ease-out;
     }
 
@@ -5759,12 +5816,9 @@ body {
         padding-bottom: 6px;
     }
 
-    /* a short question doesn't need the whole width */
-    .sheet.sheet-pick .sheet-panel,
-    .sheet.sheet-choice .sheet-panel,
-    .sheet.sheet-months .sheet-panel,
-    .sheet.sheet-compose.picking .sheet-panel {
-        max-width: 320px;
+    /* a yes or no doesn't need the whole width */
+    .sheet.sheet-choice .sheet-panel {
+        max-width: 340px;
     }
 
     .sheet-grip {
@@ -5790,6 +5844,11 @@ body {
     .sheet-body {
         --pad: 16px;
         padding: 2px var(--pad) 16px;
+    }
+
+    .sheet-compose .sheet-body {
+        --pad: 13px;
+        padding: 0 var(--pad) 10px;
     }
 
     /* a popup stays a card in the middle of the screen */

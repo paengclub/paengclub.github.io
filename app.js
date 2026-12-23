@@ -11,6 +11,7 @@ import {cleanupRanks, renderRanks} from "/features/ranks.js";
 import {cleanupWiki, renderWiki} from "/features/wiki.js";
 import {cleanupCalendar, renderCalendar} from "/features/calendar.js";
 import {initInstallGuide} from "/features/install.js";
+import {initUpdates} from "/features/update.js";
 import {isPhone, onPhoneChange} from "/lib/sheet.js";
 
 document.body.onload = init;
@@ -95,6 +96,7 @@ async function init() {
     if (!tabChosen && getCurrentSession()) current_rendered_page = 11;
     myRenderFunction();
     initInstallGuide();
+    initUpdates();
 }
 
 function myRenderFunction() {

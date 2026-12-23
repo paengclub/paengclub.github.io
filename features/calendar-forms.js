@@ -2,9 +2,9 @@
 // the date sheet, and the category, visibility and follow sheets. Data goes
 // through features/calendar-data.js; the page itself is features/calendar.js.
 import { el, svg } from "/lib/dom.js";
-import { choose, closeButton, confirmSheet, isPhone, openMenu, openSheet, segmented, sheetHead, toast } from "/lib/sheet.js";
+import { choose, closeButton, confirmSheet, openSheet, segmented, sheetHead, toast } from "/lib/sheet.js";
 import { rowGestures } from "/lib/gestures.js";
-import { remember } from "/lib/motion.js";
+import { EASE, calm, remember } from "/lib/motion.js";
 import {
     WEEKDAYS, clock, dayLabel, leadingTime, minuteOf, parseTags, partsOf, repeatLabel, shiftMonth, spokenTime,
     splitTags, toDateString, toDay, today, weeksOf
@@ -36,7 +36,7 @@ const ICONS = {
     more: ["M5.5 12h.01M12 12h.01M18.5 12h.01"],
     next: ["M9.5 5.5L16 12l-6.5 6.5"],
     back: ["M14.5 5.5L8 12l6.5 6.5"],
-    expand: ["M13.5 5H19v5.5M19 5l-6 6M10.5 19H5v-5.5M5 19l6-6"],
+    info: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 11v5M12 8h.01"],
     late: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7.5V12l3 2"],
     someday: ["M4.5 13.5h4l1.5 3h4l1.5-3h4", "M4.5 13.5L7 5h10l2.5 8.5V19h-15z"],
     people: ["M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5", "M15.5 4.9a3.5 3.5 0 0 1 0 6.4M17.5 14.4c2.1.8 3.5 2.6 3.5 5.1"],
@@ -96,9 +96,8 @@ export function whenLabel(item) {
 let lastCategoryId = null; // a new entry starts from the category used last
 
 // day: where the new entry goes (null = 언젠가). The category is asked first.
-export function startNewEntry(day, onSaved, end = day, text = "") {
-    // a wide screen has room for the choice in the form itself
-    openComposer({ day, end, text, categoryId: usualCategory(), onSaved, askCategory: isPhone() && categoriesOf(myId()).length > 0 });
+export function startNewEntry(day, onSaved, end = day) {
+    openComposer({ day, end, categoryId: usualCategory(), onSaved, askCategory: categoriesOf(myId()).length > 0 });
 }
 
 // the one used last, or the first; null when there are none
@@ -107,55 +106,11 @@ function usualCategory() {
     return (own.find((row) => row.id === lastCategoryId) || own[0])?.id ?? null;
 }
 
-// Wide screens: one line under the day's list. Enter saves it, with the same time
-// and #tag reading as the composer. It is one node that outlives redraws; set()
-// says which day it adds to.
-export function quickAdd(onSaved) {
-    let day = null;
-    const color = () => categoryOf({ category_id: usualCategory() }).color;
-    const dot = el("button", { type: "button", class: "cal-quick-dot", "aria-label": "카테고리", title: "카테고리", onclick: () => openMenu(dot, "카테고리", categoriesOf(myId()).map((row) => ({
-        label: row.name, color: row.color, active: row.id === usualCategory(), run: () => {
-            lastCategoryId = row.id;
-            node.style.setProperty("--cat", color());
-            input.focus();
-        }
-    }))) }, [el("span", { class: "cal-dot" })]);
-    const input = el("input", { class: "cal-quick-input", maxlength: "200", autocomplete: "off", enterkeyhint: "done", "data-focus": "quick", onkeydown: onEnter(async () => {
-        const text = input.value;
-        const parts = splitTags(text);
-        const found = day === null ? null : leadingTime(parts.title);
-        const time = found?.rest ? found : null;
-        if (!parts.title) return;
-        input.value = ""; // ready for the next one
-        try {
-            const [saved] = await addItems(valuesFrom(draftFrom(null, day), usualCategory(), time ? time.rest : parts.title, parts.tags, time));
-            onSaved?.(saved);
-        } catch (error) {
-            if (!input.value) input.value = text;
-            failed(error);
-        }
-    }) });
-    const more = el("button", { type: "button", class: "icon-button small", "aria-label": "자세히 적기", title: "메모, 기간, 반복까지 적기", onclick: () => {
-        startNewEntry(day, onSaved, day, input.value);
-        input.value = "";
-    } }, [icon("expand", 17)]);
-    const node = el("div", { class: "cal-quick" }, [dot, input, more]);
-    return {
-        node, input,
-        set(next) {
-            day = next;
-            node.style.setProperty("--cat", color());
-            input.placeholder = day === null ? "언젠가 할 일 추가" : `${partsOf(day).month + 1}월 ${partsOf(day).date}일에 할 일 추가`;
-            input.setAttribute("aria-label", input.placeholder);
-        }
-    };
-}
-
 function categoryPicker(current, onPick, { allowNone = false, note = "" } = {}) {
     const own = categoriesOf(myId());
     return [
         sheetHead("카테고리 선택", { sub: note ? el("small", { text: note }) : null, right: el("button", { class: "text-action", type: "button", text: "편집", onclick: openCategories }) }),
-        el("div", { class: "cal-pick-grid" }, [...own, ...(allowNone || own.length === 0 ? [NO_CATEGORY] : [])].map((row) => el("button", {
+        el("div", { class: "cal-pick-grid", style: `--cols:${Math.min(Math.max(own.length + (allowNone ? 1 : 0), 1), 4)}` }, [...own, ...(allowNone || own.length === 0 ? [NO_CATEGORY] : [])].map((row) => el("button", {
             type: "button",
             class: row.id === current ? "active" : "",
             style: `--cat:${row.color}`,
@@ -246,23 +201,121 @@ function valuesFrom(draft, categoryId, title, tags, time) {
 // only: true = change just this date of a repeating entry (title and memo).
 // move(step): given when the entry can be reordered; puts it one place up/down.
 // askCategory: the sheet starts with the categories and turns into the form.
-export function openComposer({ entry = null, only = false, day = null, end = day, categoryId = null, onSaved = null, move = null, askCategory = false, text = "" }) {
+export function openComposer({ day = null, end = day, askCategory = false, onSaved = null, ...options }) {
+    let sheet = null;
+    let shown = false; // the form is there
+    const form = entryForm({ ...options, day, end }, {
+        smooth: (change) => (sheet ? sheet.smooth(change) : change()),
+        color: (color) => sheet?.dialog.style.setProperty("--cat", color),
+        close: () => sheet.close(),
+        done: (saved) => {
+            sheet.close();
+            if (saved) onSaved?.(saved);
+        }
+    });
+    const showForm = () => {
+        shown = true;
+        sheet.dialog.classList.remove("picking");
+        sheet.body.replaceChildren(...form.nodes);
+        form.start();
+    };
+    sheet = openSheet({
+        label: options.entry ? "할 일 수정" : "할 일 추가",
+        className: `sheet-compose${askCategory ? " picking" : ""}`,
+        guard: async () => !shown || !form.saving() && (form.clean() || confirmSheet("작성 중인 내용을 버릴까요?", "버리기")),
+        draw: (body) => {
+            // once the form is there it stays: typed text must survive redraws
+            if (!askCategory || shown) return;
+            body.replaceChildren(...categoryPicker(options.categoryId, (id) => {
+                form.setCategory(id);
+                sheet.smooth(showForm);
+            }, { note: end > day ? `${dayLabel(day)} – ${dayLabel(end)}` : "" }));
+        }
+    });
+    if (!askCategory) showForm();
+}
+
+// Wide screens: the same form, always there under the day's list. node outlives
+// redraws; set(day) follows the chosen day, range(from, to) is for a dragged one.
+export function panelComposer(onSaved) {
+    const node = el("div", { class: "cal-add-form" });
+    let form = null;
+    let chosen; // the day it follows
+    let growing = null;
+
+    const smooth = (change) => {
+        const before = node.offsetHeight;
+        const play = remember(node);
+        growing?.cancel();
+        change();
+        const after = node.offsetHeight;
+        play();
+        if (!calm() && before && Math.abs(after - before) > 1) {
+            growing = node.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 200, easing: EASE });
+        }
+    };
+    const put = (next) => {
+        form = next;
+        node.replaceChildren(...form.nodes);
+        form.start(false);
+    };
+    const fresh = (day, end = day) => {
+        const next = entryForm({ day, end, categoryId: usualCategory(), inline: true }, {
+            smooth,
+            color: (color) => node.style.setProperty("--cat", color),
+            // the next one can be typed while this one is being saved
+            sending: () => {
+                smooth(() => put(fresh(chosen)));
+                form.focus();
+            },
+            // what couldn't be saved comes back, unless something new is being typed
+            failed: () => form.clean() && smooth(() => {
+                form = next;
+                node.replaceChildren(...next.nodes);
+            }),
+            done: (saved) => saved && onSaved(saved)
+        });
+        return next;
+    };
+
+    return {
+        node,
+        focus: () => form.focus(),
+        set(day) {
+            if (form && day === chosen) {
+                form.redraw(); // categories may have changed
+                return;
+            }
+            // text that is already there moves along to the other day
+            const moved = form && !form.clean() && form.moveFrom(chosen, day);
+            chosen = day;
+            if (!moved && (!form || form.clean())) put(fresh(day));
+        },
+        range(from, to) {
+            if (form.clean() || !form.moveFrom(chosen, from, to)) put(fresh(from, to));
+            form.focus();
+        }
+    };
+}
+
+// The form itself. host: smooth(change) animates a change of its size, color(color)
+// tints it, done(saved) after saving; optional sending(), failed(error), close().
+// inline: all categories are laid out instead of being behind a button.
+function entryForm({ entry = null, only = false, day = null, end = day, categoryId = null, move = null, inline = false }, host) {
     const item = entry?.item || null;
     let category = item ? item.category_id : categoryId;
     const draft = draftFrom(item, day, end);
-    if (!item) draft.title = text;
     if (only) {
         draft.title = entry.title;
         draft.memo = entry.memo;
     }
-    let sheet = null;
     let readTime = true; // off once the found time has been dismissed
     let saving = false;
     const open = { memo: Boolean(draft.memo), checklist: draft.checklist.length > 0, tags: draft.tags.length > 0 };
 
     const title = el("input", {
         class: "cal-compose-title", maxlength: "200", placeholder: "할 일을 입력하세요", "aria-label": "제목",
-        autocomplete: "off", enterkeyhint: "done", value: draft.title
+        autocomplete: "off", enterkeyhint: "done", value: draft.title, "data-focus": inline ? "compose" : null
     });
     const memo = el("textarea", { class: "cal-compose-memo", maxlength: "500", rows: "2", placeholder: "메모를 입력하세요", "aria-label": "메모" });
     memo.value = draft.memo;
@@ -288,8 +341,7 @@ export function openComposer({ entry = null, only = false, day = null, end = day
     const allTags = () => parseTags([...parseTags(tags.value), ...read().tags].join(" "));
     const snapshot = () => JSON.stringify([draft, title.value, memo.value, tags.value, category]);
 
-    // before the sheet opens there is nothing to animate
-    const smooth = (change) => (sheet ? sheet.smooth(change) : change());
+    const { smooth } = host;
     const drawChecks = () => smooth(() => checks.replaceChildren(...draft.checklist.map((row, index) => el("div", { class: "cal-compose-check", "data-move": row.id }, [
         el("button", {
             type: "button", class: `cal-check small${row.done ? " on" : ""}`, "data-watch": `done-${row.id}`, "data-state": row.done ? "on" : "off", role: "checkbox", "aria-checked": String(row.done), "aria-label": `${row.text || "항목"} 완료`,
@@ -336,7 +388,7 @@ export function openComposer({ entry = null, only = false, day = null, end = day
     };
     const drawParts = () => {
         const row = store.categories.find((other) => other.id === category) || NO_CATEGORY;
-        sheet?.dialog.style.setProperty("--cat", row.color);
+        host.color(row.color);
         memo.hidden = !open.memo;
         checks.hidden = !open.checklist;
         tagArea.hidden = !open.tags;
@@ -346,7 +398,15 @@ export function openComposer({ entry = null, only = false, day = null, end = day
                     color: row.color, allowMulti: !item, onApply: () => { smooth(drawParts); drawFound(); }
                 })
             }, [icon("calendar", 17), el("span", {}, [dateButtonLabel(draft), draft.when !== "none" && draft.startMinute !== null ? ` ${clock(draft.startMinute)}` : ""])]),
-            only ? null : el("button", {
+            inline ? el("div", { class: "cal-compose-options" }, categoriesOf(myId()).map((other) => el("button", {
+                type: "button", class: `cal-compose-option${other.id === category ? " active" : ""}`, style: `--cat:${other.color}`, "aria-pressed": String(other.id === category),
+                "data-watch": `option-${other.id}`, onclick: () => {
+                    category = other.id;
+                    drawParts();
+                    title.focus();
+                }
+            }, [el("span", { class: "cal-dot" }), el("span", { text: other.name })]))) : null,
+            only || inline ? null : el("button", {
                 type: "button", class: "cal-compose-category", "data-watch": "category", onclick: () => pickCategory(category, (id) => { category = id; smooth(drawParts); })
             }, [el("span", { class: "cal-dot" }), el("span", { text: row.name })])
         ].filter(Boolean));
@@ -380,6 +440,8 @@ export function openComposer({ entry = null, only = false, day = null, end = day
         saving = true;
         send.disabled = true;
         send.classList.add("busy");
+        if (!only) lastCategoryId = category; // the next one starts with it
+        host.sending?.();
         try {
             let shown = null;
             if (only) {
@@ -391,15 +453,14 @@ export function openComposer({ entry = null, only = false, day = null, end = day
             } else {
                 const list = valuesFrom(draft, category, text, allTags(), time);
                 const [saved] = item ? [await saveItem(item.id, list[0])] : await addItems(list);
-                lastCategoryId = category;
                 shown = saved;
             }
-            sheet.close();
-            if (shown) onSaved?.(shown);
+            host.done(shown);
         } catch (error) {
             saving = false;
             send.disabled = false;
             send.classList.remove("busy");
+            host.failed?.();
             failed(error);
         }
     };
@@ -409,8 +470,8 @@ export function openComposer({ entry = null, only = false, day = null, end = day
     title.addEventListener("keydown", onEnter(save));
     tags.addEventListener("keydown", onEnter(save));
 
-    let first = null; // what the form held when it appeared; null = not there yet
-    const form = [
+    let first = ""; // what the form held when it appeared
+    const nodes = [
         only ? el("p", { class: "cal-compose-note", text: `${dayLabel(entry.start)} 일정만 바꿔요` }) : chips,
         title, found, memo, checks, tagArea,
         el("div", { class: "cal-compose-bar" }, [tools, send]),
@@ -418,34 +479,37 @@ export function openComposer({ entry = null, only = false, day = null, end = day
             move ? el("button", { type: "button", class: "text-action", text: "위로", onclick: () => move(-1) }) : null,
             move ? el("button", { type: "button", class: "text-action", text: "아래로", onclick: () => move(1) }) : null,
             el("button", { type: "button", class: "text-action danger", text: "삭제", onclick: async () => {
-                if (await deleteEntry(entry)) sheet.close();
+                if (await deleteEntry(entry)) host.close();
             } })
         ]) : null
     ].filter(Boolean);
-    const showForm = () => {
-        sheet.dialog.classList.remove("picking");
-        sheet.body.replaceChildren(...form);
-        drawParts();
-        first = snapshot();
-        title.focus({ preventScroll: true });
-        title.setSelectionRange(title.value.length, title.value.length);
-    };
-    sheet = openSheet({
-        label: item ? "할 일 수정" : "할 일 추가",
-        className: `sheet-compose${askCategory ? " picking" : ""}`,
-        guard: async () => !saving && (first === null || snapshot() === first || confirmSheet("작성 중인 내용을 버릴까요?", "버리기")),
-        draw: (body) => {
-            // once the form is there it stays: typed text must survive redraws
-            if (!askCategory || first !== null) return;
-            body.replaceChildren(...categoryPicker(category, (id) => {
-                category = id;
-                sheet.smooth(showForm);
-            }, { note: end > day ? `${dayLabel(day)} – ${dayLabel(end)}` : "" }));
-        }
-    });
     drawChecks();
     drawFound();
-    if (!askCategory) showForm();
+    return {
+        nodes,
+        // once the nodes are on the page
+        start(focus = true) {
+            drawParts();
+            first = snapshot();
+            if (focus) this.focus();
+        },
+        focus() {
+            title.focus({ preventScroll: true });
+            title.setSelectionRange(title.value.length, title.value.length);
+        },
+        redraw: drawParts,
+        clean: () => snapshot() === first,
+        saving: () => saving,
+        setCategory(id) { category = id; },
+        // Moves an entry that is still on day `from`; false when other dates were chosen.
+        moveFrom(from, to, last = to) {
+            if (draft.start !== from || !["none", "single"].includes(draft.when)) return false;
+            Object.assign(draft, { start: to, end: last, when: to === null ? "none" : last > to ? "range" : "single" });
+            smooth(drawParts);
+            drawFound();
+            return true;
+        }
+    };
 }
 
 // --- deleting and editing repeating entries ---
@@ -665,13 +729,17 @@ export function openCategories() {
         draw: (body, sheet) => {
             const own = categoriesOf(myId());
             const list = el("div", { class: "cal-category-list" }, own.map((row, index) => el("div", { class: "cal-category-row", "data-sort": row.id, "data-move": row.id }, [
-                el("button", { type: "button", class: "cal-category-main", "data-focus": `category-${row.id}`, onclick: () => openCategory(row) }, [
+                // dragging sorts; Alt+↑/↓ does the same without a mouse
+                el("button", { type: "button", class: "cal-category-main", "data-focus": `category-${row.id}`, "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown", onclick: () => openCategory(row), onkeydown: (event) => {
+                    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+                    if (!event.altKey || !step || !own[index + step]) return;
+                    event.preventDefault();
+                    shift(index, step);
+                } }, [
                     el("span", { class: "cal-dot", style: `--cat:${row.color}` }),
                     el("span", { text: row.name }),
                     row.visibility ? el("small", { text: VISIBILITY[row.visibility].label }) : null
                 ]),
-                el("button", { type: "button", class: "icon-button small", "aria-label": `${row.name} 위로`, disabled: index === 0 ? "" : null, text: "↑", onclick: () => shift(index, -1) }),
-                el("button", { type: "button", class: "icon-button small", "aria-label": `${row.name} 아래로`, disabled: index === own.length - 1 ? "" : null, text: "↓", onclick: () => shift(index, 1) }),
                 el("span", { class: "cal-grip", "aria-hidden": "true" }, [icon("grip", 18)])
             ])));
             const shift = (index, step) => {

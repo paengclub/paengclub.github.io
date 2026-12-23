@@ -36,6 +36,7 @@ codebase without reading every file.
   format.js      num() (comma-tolerant), cssVar() (read a --app-* theme token)
   holidays.js    Korean public holidays 2026–2031 incl. substitutes (add a year = 3 lunar dates)
   calendar-core.js  pure calendar logic: dates, repeats, order, lanes, time/#tag parsing
+  version.js     the version and release notes; SHELL = what needs re-adding on iPhones
   sheet.js       bottom sheets / dialogs / menus / confirms / toasts (one component)
   motion.js      animates between two drawings of a page (data-scene/-move/-watch)
   gestures.js    touch: month paging that follows the finger, swipe-to-reveal, hold-to-reorder;
@@ -53,6 +54,7 @@ codebase without reading every file.
   calendar-forms.js  its input screens: composer, date sheet, categories, sharing, follows
   calendar-side.js  the left column on wide screens: people, categories, lists
   calendar-more.js  전체, the last phone tab: other pages, settings, account
+  update.js      version check, self-update, 버전 정보
   install.js     phone guide: add to home screen + how to use the calendar
 /tests           `node --test` from the repo root (pure logic only, no dependencies)
 manifest.webmanifest  makes the site installable as an app (icons in /images)
@@ -277,11 +279,11 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   doesn't fit behind `+n`.
 - **Wide screens**: from 1200px three columns (`calendar-side.js`, month, day
   panel); from 768px people are a strip and the rest is behind •••. The right
-  panel shows the day or one of the lists (`panel`), never a sheet. Its one-line
-  input is `quickAdd()`. A chip opens its entry and can be dragged to another day
+  panel shows the day or one of the lists (`panel`), never a sheet. The form at
+  its bottom is `panelComposer()`; new entries never open a dialog there. A chip opens its entry and can be dragged to another day
   (`chipGestures`; not single dates of a repeat). Keys: T, N, /, ← →, Esc.
-- Choosing the chosen day again starts a new entry (on wide screens: moves to the
-  one-line input). Order is always by hand
+- Choosing the chosen day again starts a new entry (on wide screens: moves to
+  the form). Order is always by hand
   (after ranges and timed entries); there are no other sort modes.
 - Not built: reminders, copying a friend's entry, statistics.
 
@@ -313,6 +315,13 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   browser did that to show the focused button, cancelling the slide-in. The panel
   itself takes the first focus, so no button starts with a ring.
 - While the keyboard is up `html.keyboard` is set (`fitViewport()`).
+- **Updates**: a home-screen app is resumed from memory for days, so
+  `features/update.js` fetches `lib/version.js` past the cache when it opens or
+  comes back. If the server's version is newer it re-fetches every loaded file
+  with `cache: "reload"` and reloads: by itself when nothing is open or typed,
+  else on request. An iPhone never updates the icon, name or start address of an
+  installed app: raise `SHELL.number` (and `start_url`) when those change, and
+  people with the old one are told how to add it again.
 - Focus rings show only while the keyboard is used (`html.pointing` otherwise).
 
 ## 시간표 겹쳐보기 (`features/timetable.js`)

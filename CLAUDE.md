@@ -19,6 +19,8 @@ Must-knows:
   Bootstrap — the stylesheet is self-contained.
 - Schema changes: add a `migrations/*.sql` record **and** apply it to Supabase.
 - Calendar date/repeat/layout logic has tests: `node --test` from the repo root.
+- **Every push gets a version**: add a release at the top of `lib/version.js`
+  (what users notice, in Korean). Installed apps update themselves by it.
 - Workflow: commit + push to `main-v2` right after a change (that's the deploy).
   Verify observable changes in the browser preview first. Never bust a module's
   cache with a `?v=` query (breaks `app.js ⇄ features/timer.js` identity).

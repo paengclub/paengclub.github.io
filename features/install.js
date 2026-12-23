@@ -90,7 +90,7 @@ function drawInstall(body, sheet) {
         sheetHead("앱으로 설치하기", { right: closeButton(sheet) }),
         el("div", { class: "guide", "data-scroll": "" }, [
             el("div", { class: "guide-intro" }, [
-                el("img", { src: "/images/icon-192.png", alt: "", width: "56", height: "56" }),
+                el("img", { src: "/images/app-192.png", alt: "", width: "56", height: "56" }),
                 el("p", { text: "홈 화면에 추가하면 주소창 없이 꽉 찬 화면으로 바로 열려요." })
             ]),
             el("ol", { class: "guide-list" }, installSteps())

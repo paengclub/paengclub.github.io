@@ -10,11 +10,13 @@
 // Exports renderCalendar, cleanupCalendar.
 import { openPage } from "/app.js";
 import { signInWithGoogle } from "/features/auth.js";
+import { onUpdateFound, openVersion, updateWaiting } from "/features/update.js";
 import { drawMore } from "/features/calendar-more.js";
 import { drawSide } from "/features/calendar-side.js";
 import { el } from "/lib/dom.js";
 import { holidaysOn } from "/lib/holidays.js";
 import { EASE, calm, remember } from "/lib/motion.js";
+import { VERSION } from "/lib/version.js";
 import { chipGestures, dayRange, gestureActive, rowGestures, swipePages } from "/lib/gestures.js";
 import {
     closeAllSheets, closeButton, confirmSheet, hideToast, isPhone, keepFocus, onPhoneChange, openMenu, openSheet,
@@ -31,7 +33,7 @@ import {
 } from "/features/calendar-data.js";
 import {
     VISIBILITY, avatar, deleteEntry, editEntry, failed, followLists, icon, openCategories, openDetail, openFilter, openFollows,
-    openSharing, quickAdd, startNewEntry, visibilityOptions
+    openSharing, panelComposer, startNewEntry, visibilityOptions
 } from "/features/calendar-forms.js";
 
 const REFRESH_AFTER_MS = 5000;
@@ -54,7 +56,7 @@ let browse = NO_FILTER; // 모아보기
 let todoTab = "late"; // or "someday"
 let gridHeight = 0; // of the month, which decides how much fits
 let panel = "day"; // what the right panel shows: also "late", "someday" or "browse"
-let quick = null; // the panel's one-line input
+let composer = null; // the form at the bottom of the right panel
 let daySheet = null;
 let loadError = false;
 let loadedAt = 0;
@@ -155,7 +157,7 @@ function goMonth(by) {
 function selectDay(day) {
     if (day === selected && isMine() && !daySheet && (isPhone() || panel === "day")) {
         if (isPhone()) startNewEntry(day, showSaved);
-        else quick.input.focus();
+        else composer.focus();
         return;
     }
     panel = "day";
@@ -170,13 +172,28 @@ function selectDay(day) {
     if (isPhone() && !daySheet) openDaySheet();
 }
 
-// Holding a day: straight to a new entry, with the day marked behind the sheet.
+// Holding a day, or the + in it: straight to a new entry.
 function addTo(day) {
     panel = "day";
     selected = day;
     focusDay = day;
     draw();
-    startNewEntry(day, showSaved);
+    addOn(day);
+}
+
+// Phones ask in a sheet; wide screens have the form in the right panel.
+function addOn(from, to = from) {
+    if (isPhone()) {
+        startNewEntry(from, showSaved, to);
+        return;
+    }
+    if (panel !== "day" || shownDay() !== from) {
+        panel = "day";
+        selected = from;
+        draw();
+    }
+    if (to > from) composer.range(from, to);
+    else composer.focus();
 }
 
 function goToday() {
@@ -374,10 +391,11 @@ function sideMenu() {
             mine && list("late", "late", "지난 할 일", late || ""),
             !together && list("someday", "someday", "언젠가", someday || "")
         ].filter(Boolean) : [],
-        settings: me ? [
-            { name: "people", label: "팔로우", note: requests ? `요청 ${requests}` : "", alert: true, active: false, run: () => openFollows(reload) },
-            mine && canOpen(me) && { name: "eye", label: "공개 설정", note: VISIBILITY[calendarOf(me).visibility].label, active: false, run: openSharing }
-        ].filter(Boolean) : []
+        settings: [
+            me && { name: "people", label: "팔로우", note: requests ? `요청 ${requests}` : "", alert: true, active: false, run: () => openFollows(reload) },
+            mine && canOpen(me) && { name: "eye", label: "공개 설정", note: VISIBILITY[calendarOf(me).visibility].label, active: false, run: openSharing },
+            { name: "info", label: "버전 정보", note: updateWaiting() ? "업데이트" : VERSION, alert: updateWaiting(), active: false, run: openVersion }
+        ].filter(Boolean)
     });
 }
 
@@ -391,7 +409,8 @@ function openMore(anchor) {
         mine && { label: "캘린더에 표시할 항목", run: openFilter },
         mine && { label: "카테고리 편집", run: openCategories },
         myId() && { label: "팔로우", note: requests ? `요청 ${requests}` : "", run: () => openFollows(reload) },
-        mine && { label: "공개 설정", run: openSharing }
+        mine && { label: "공개 설정", run: openSharing },
+        { label: "버전 정보", note: updateWaiting() ? "업데이트" : VERSION, run: openVersion }
     ]);
 }
 
@@ -434,9 +453,6 @@ function drawToolbar() {
         away && !phone ? el("button", { type: "button", class: "cal-today", "data-move": "today", title: "오늘로 (T)", text: "오늘", onclick: goToday }) : null,
         phone ? null : el("span", { class: "cal-spacer" }),
         phone ? null : followButton(),
-        isMine() && !phone ? el("button", {
-            type: "button", class: "primary-button cal-new", title: "새 일정", "data-focus": "plus", text: "+ 새 일정", onclick: () => startNewEntry(shownDay(), showSaved)
-        }) : null,
         phone || WIDE.matches ? null : el("button", {
             type: "button", class: "cal-round", "aria-label": "더보기", "data-focus": "more", "aria-haspopup": "dialog",
             onclick: (event) => openMore(event.currentTarget)
@@ -578,7 +594,7 @@ function drawMonth() {
             }
         });
     }
-    if (isMine()) dayRange(grid, { onPick: (from, to) => startNewEntry(from, showSaved, to), onHold: addTo });
+    if (isMine()) dayRange(grid, { onPick: addOn, onHold: addTo });
     return node;
 }
 
@@ -701,43 +717,20 @@ function drawPanel(closer = null) {
     }));
     if (entries.length === 0 && (!isMine() || !isPhone())) list.append(el("p", { class: "empty-line", text: "일정이 없어요" }));
     rowGestures(list, (keys) => saveKeys(day, keys));
-    if (!isPhone()) list.append(...upcoming(day));
     return [
         el("header", { class: "cal-panel-head", "data-drag": "" }, [
             el("div", { "data-scene": `head-${day}`, "data-scene-in": "" }, [el("h2", { text: dayLabel(day) }), el("small", { text: relativeLabel(day, today()) })]),
             closer
         ]),
         list,
-        isMine() ? (isPhone() ? addButton(day) : quickLine(day)) : null
+        isMine() ? (isPhone() ? addButton(day) : composerFor(day)) : null
     ].filter(Boolean);
 }
 
-function quickLine(day) {
-    quick ??= quickAdd(showSaved);
-    quick.set(day);
-    return quick.node;
-}
-
-const AHEAD_DAYS = 14;
-const AHEAD_ROWS = 7;
-
-// What comes after the chosen day, to fill the panel with something useful.
-function upcoming(day) {
-    const from = Math.max(day, today()) + 1;
-    const next = entriesBetween(from, from + AHEAD_DAYS).filter((entry) => entry.start >= from && !entry.done)
-        .sort((a, b) => a.start - b.start || inOrder(a, b)).slice(0, AHEAD_ROWS);
-    if (!next.length) return [];
-    return [el("section", { class: "cal-ahead" }, [
-        el("h3", { text: "다가오는 일정" }),
-        ...next.map((entry) => {
-            const { date, weekday } = partsOf(entry.start);
-            const minute = entry.item.start_minute ?? null;
-            return el("button", { type: "button", style: tint(entry), "data-focus": `ahead-${entry.key}`, onclick: () => selectDay(entry.start) }, [
-                el("time", {}, [el("b", { text: String(date) }), WEEKDAYS[weekday]]), el("i"),
-                el("span", {}, [el("strong", { text: entry.title }), el("small", { text: [relativeLabel(entry.start, today()), minute === null ? "" : clock(minute)].filter(Boolean).join(" · ") })])
-            ]);
-        })
-    ])];
+function composerFor(day) {
+    composer ??= panelComposer(showSaved);
+    composer.set(day);
+    return composer.node;
 }
 
 // The right panel of a wide screen.
@@ -751,7 +744,7 @@ function drawSidePanel() {
             el("button", { type: "button", class: "icon-button", "aria-label": "닫기", title: "닫기 (Esc)", "data-focus": "close-list", text: "✕", onclick: closeList })
         ]),
         ...(panel === "browse" ? browseParts() : [panel === "late" ? lateList() : somedayList(ownerId)]),
-        panel === "someday" && isMine() ? quickLine(null) : null
+        panel === "someday" && isMine() ? composerFor(null) : null
     ].filter(Boolean);
 }
 
@@ -1069,6 +1062,7 @@ function draw() {
         if (gridChanged()) fill(); // now it is known how much fits
     });
     document.getElementById("friendsDot").hidden = pendingRequests().length === 0;
+    document.getElementById("updateDot").hidden = !updateWaiting();
     for (const node of shell.querySelectorAll("[data-keep]")) {
         const at = kept.get(node.dataset.keep);
         if (at) [node.scrollTop, node.scrollLeft] = at;
@@ -1119,7 +1113,7 @@ function onKey(event) {
         KeyN: () => {
             if (!isMine()) return;
             if (panel !== "day") closeList();
-            quick.input.focus();
+            composer.focus();
         },
         Slash: () => openList("browse"),
         ArrowLeft: () => goMonth(-1),
@@ -1154,7 +1148,7 @@ export function renderCalendar(next = "month") {
         loadError = false;
         browse = NO_FILTER;
         panel = "day";
-        quick = null;
+        composer = null;
         shell = null;
     }
     if (shell?.isConnected && stopListening) {
@@ -1175,6 +1169,7 @@ export function renderCalendar(next = "month") {
 
     if (!stopListening) {
         onStoreChange(draw);
+        onUpdateFound(draw);
         const stopPhone = onPhoneChange(() => {
             daySheet?.close();
             visit = null;
@@ -1191,6 +1186,7 @@ export function renderCalendar(next = "month") {
         window.addEventListener("resize", onResize);
         stopListening = () => {
             onStoreChange(() => {});
+            onUpdateFound(() => {});
             stopPhone();
             document.removeEventListener("keydown", onKey);
             WIDE.removeEventListener("change", draw);
