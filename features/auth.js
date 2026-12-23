@@ -6,6 +6,7 @@ import { el } from "/lib/dom.js";
 
 let currentSession = null;
 let rerenderApp = null;
+let closeProfile = null;
 let currentProfile = null;
 
 function screen() {
@@ -38,7 +39,7 @@ export async function signInWithGoogle() {
     if (error) console.error(error.message);
 }
 
-async function signOut() {
+export async function signOut() {
     await supabase.auth.signOut();
 }
 
@@ -109,7 +110,7 @@ function renderAuthArea() {
         type: "button",
         "aria-label": "프로필",
         title: "프로필",
-        onclick: renderProfile
+        onclick: openProfile
     }, avatar ? [
         el("img", {
             class: "avatar",
@@ -130,8 +131,10 @@ function renderAuthArea() {
     }));
 }
 
-export async function initAuth(onAuthChange) {
+// onProfileClose: draws the page the profile was opened from.
+export async function initAuth(onAuthChange, onProfileClose) {
     rerenderApp = onAuthChange;
+    closeProfile = onProfileClose;
     const { data } = await supabase.auth.getSession();
     currentSession = data.session;
     renderAuthArea();
@@ -152,6 +155,12 @@ export async function initAuth(onAuthChange) {
         renderAuthArea();
         if (rerenderApp) rerenderApp();
     });
+}
+
+// Who is signed in, for showing: { name, avatar } or null.
+export function account() {
+    const user = currentSession?.user;
+    return user ? { name: currentProfile?.nickname || userName(user), avatar: userAvatar(user) } : null;
 }
 
 export function getCurrentSession() {
@@ -258,6 +267,11 @@ async function uploadAvatar(file) {
     profileStatus("프로필 사진을 바꿨어요.", "success");
 }
 
+export function openProfile() {
+    window.dispatchEvent(new Event("profile-open")); // app.js: the page underneath lets go of the screen
+    renderProfile();
+}
+
 function renderProfile() {
     const root = screen();
     const user = currentSession?.user;
@@ -320,7 +334,7 @@ function renderProfile() {
                 class: "secondary-button compact",
                 type: "button",
                 text: "닫기",
-                onclick: () => rerenderApp && rerenderApp()
+                onclick: () => closeProfile()
             })
         ]),
         el("div", { class: "profile-content" }, [

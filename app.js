@@ -11,12 +11,15 @@ import {cleanupRanks, renderRanks} from "/features/ranks.js";
 import {cleanupWiki, renderWiki} from "/features/wiki.js";
 import {cleanupCalendar, renderCalendar} from "/features/calendar.js";
 import {initInstallGuide} from "/features/install.js";
+import {isPhone, onPhoneChange} from "/lib/sheet.js";
 
 document.body.onload = init;
 // Landing page: 3 (디데이) for guests, 11 (캘린더) once signed in — see init().
 // Ids 0/1/2/5/7 are retired (홈/미니게임/
 // 그림판/자산관리/프로필) — left unused rather than renumbering the rest.
 let current_rendered_page = 3;
+// 11 is 캘린더. A phone has the parts of it as pages of their own.
+const VIEWS = {11: "month", 12: "todo", 13: "browse", 14: "friends", 15: "more"};
 let tabChosen = false; // a tab clicked while the session loads beats the landing page
 // the calendar keeps its month and date in the address (?tab=calendar&month=…)
 if (new URLSearchParams(location.search).get("tab") === "calendar") current_rendered_page = 11;
@@ -45,28 +48,40 @@ function preprocessed() {
     }
 }
 
-function onButtonClick(buttonContent) {
-    current_rendered_page = Number(buttonContent);
+export function openPage(page) {
+    current_rendered_page = page;
     tabChosen = true;
     myRenderFunction();
 }
 
 function setActiveNavButton() {
-    const buttonList = document.querySelectorAll('.nav-buttons');
-    for (let i = 0; i < buttonList.length; i++) {
-        if (Number(buttonList[i].id) == current_rendered_page) buttonList[i].classList.add("active");
-        else buttonList[i].classList.remove("active");
+    // on a phone the pages without a button of their own belong to 전체 (15)
+    const tab = current_rendered_page in VIEWS ? current_rendered_page : 15;
+    for (const button of document.querySelectorAll('[data-page]')) {
+        const page = Number(button.dataset.page);
+        const active = page == (button.classList.contains("tab-button") ? tab : current_rendered_page);
+        button.classList.toggle("active", active);
+        if (active) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
     }
+    // phones: 캘린더 has the whole screen, the other pages keep the header
+    document.body.classList.toggle("in-calendar", current_rendered_page in VIEWS);
+    document.body.classList.remove("starting");
 }
 
 async function init() {
     // initializes the page
-    const buttonList = document.querySelectorAll('.nav-buttons');
-    for (let i = 0; i < buttonList.length; i++) {
-        buttonList[i].addEventListener("click", function(event) {
-            onButtonClick(event.currentTarget.id);
-        });
+    for (const button of document.querySelectorAll('[data-page]')) {
+        button.addEventListener("click", () => openPage(Number(button.dataset.page)));
     }
+    // a window made wide has no tabs for the parts of 캘린더
+    onPhoneChange(() => {
+        if (!isPhone() && current_rendered_page > 11) openPage(11);
+    });
+    window.addEventListener("profile-open", () => {
+        cleanupCalendar();
+        document.body.classList.remove("in-calendar");
+    });
 
     preprocessed();
 
@@ -74,8 +89,8 @@ async function init() {
     // (owner controls vs. login known up front) instead of rendering as a
     // guest and then re-rendering the whole page once the session resolves.
     await initAuth(function() {
-        if ([6, 8, 9, 10, 11].includes(current_rendered_page)) myRenderFunction();
-    });
+        if (current_rendered_page in VIEWS || [6, 8, 9, 10].includes(current_rendered_page)) myRenderFunction();
+    }, myRenderFunction);
 
     if (!tabChosen && getCurrentSession()) current_rendered_page = 11;
     myRenderFunction();
@@ -92,8 +107,10 @@ function myRenderFunction() {
     if (current_rendered_page != 8) cleanupTimetable();
     if (current_rendered_page != 9) cleanupRanks();
     if (current_rendered_page != 10) cleanupWiki();
-    if (current_rendered_page != 11) cleanupCalendar();
-    document.getElementById("screen").replaceChildren();
+    if (!(current_rendered_page in VIEWS)) {
+        cleanupCalendar();
+        document.getElementById("screen").replaceChildren();
+    }
     setActiveNavButton();
 
     if (current_rendered_page == 3) renderTimer();
@@ -102,7 +119,7 @@ function myRenderFunction() {
     if (current_rendered_page == 8) renderTimetableGrid();
     if (current_rendered_page == 9) renderRanks();
     if (current_rendered_page == 10) renderWiki();
-    if (current_rendered_page == 11) renderCalendar();
+    if (current_rendered_page in VIEWS) renderCalendar(VIEWS[current_rendered_page]);
 }
 
 export {current_rendered_page};

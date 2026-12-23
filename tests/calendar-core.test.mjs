@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-    dayLabel, expand, inkOn, leadingTime, makeDay, packWeek, parseTags, plainEntry, relativeLabel, repeatLabel,
+    dayLabel, expand, fitWeek, inkOn, leadingTime, makeDay, packWeek, parseTags, plainEntry, relativeLabel, repeatLabel,
     shiftMonth, spokenTime, splitTags, toDateString, toDay, today, weeksOf
 } from "../lib/calendar-core.js";
 import { holidaysOn } from "../lib/holidays.js";
@@ -147,5 +147,42 @@ test("text colour on every palette colour", () => {
     const white = ["#ea98ad", "#a0a4f8", "#9e9ea4"];
     for (const color of [...white, "#9ecafc", "#fcd581", "#f0bfc0", "#ccbaf8", "#c8d2e2"]) {
         assert.equal(inkOn(color), white.includes(color) ? "#ffffff" : "#000000", color);
+    }
+});
+
+test("a week with room for fewer lines hides entries behind +n", () => {
+    const week = toDay("2026-12-20");
+    const on = (from, to = from) => plainEntry(item({ start_date: toDateString(week + from), end_date: toDateString(week + to) }));
+    // four things on Thursday, one of them lasting until Saturday
+    const packed = packWeek([on(4, 6), on(4), on(4), on(4), on(1)], week);
+    const roomy = fitWeek(packed, Infinity);
+    assert.equal(roomy.shown.length, 5);
+    assert.deepEqual(roomy.more, [0, 0, 0, 0, 0, 0, 0]);
+    const tight = fitWeek(packed, 3);
+    assert.deepEqual(tight.more, [0, 0, 0, 0, 2, 0, 0]);
+    assert.equal(tight.shown.length, 3);
+    // with one line the long bar has to go on all of its days
+    assert.deepEqual(fitWeek(packed, 1).more, [0, 0, 0, 0, 4, 1, 1]);
+    assert.equal(fitWeek(packed, 1).shown.length, 1);
+    // a holiday name only takes a line nobody needs
+    assert.deepEqual(fitWeek(packed, 4).holiday, [true, true, true, true, false, true, true]);
+});
+
+test("+n always has its line to itself and counts everything hidden", () => {
+    let seed = 7;
+    const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    const week = toDay("2026-12-20");
+    for (let round = 0; round < 300; round += 1) {
+        const packed = packWeek(Array.from({ length: random(14) }, () => {
+            const from = random(7);
+            return plainEntry(item({ start_date: toDateString(week + from), end_date: toDateString(week + Math.min(from + random(4), 6)) }));
+        }), week);
+        const lines = 1 + random(5);
+        const { shown, more } = fitWeek(packed, lines);
+        for (let column = 0; column < 7; column += 1) {
+            const on = (bars) => bars.filter((bar) => bar.from <= column && bar.to >= column);
+            assert.equal(on(shown).length + more[column], on(packed.bars).length);
+            assert.ok(on(shown).every((bar) => bar.lane < (more[column] ? lines - 1 : lines)));
+        }
     }
 });

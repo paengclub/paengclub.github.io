@@ -17,7 +17,7 @@
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
         <link rel="stylesheet" href="style.css">
     </head>
-    <body>
+    <body class="starting">
         <nav class="app-nav">
             <div class="app-nav-inner">
                 <a class="brand" href="">
@@ -26,15 +26,15 @@
 
                 <div class="nav-actions">
                     <div class="nav-tabs" aria-label="주요 화면">
-                        <button class="nav-buttons" id="3" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4"/><path d="M6 5h12l-3 4 3 4H6"/></svg>디데이</button>
-                        <button class="nav-buttons" id="11" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h16v13H4z"/><path d="M4 10.5h16M8.5 4v4M15.5 4v4"/></svg>캘린더</button>
-                        <button class="nav-buttons" id="4" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l5-6 4 4 7-9"/><path d="M4 21h16"/></svg>체중</button>
-                        <button class="nav-buttons" id="6" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5H4.5c0 3 1 5 3.5 5M16 5h3.5c0 3-1 5-3.5 5M12 13v4M8.5 20h7"/></svg>게임 티어</button>
-                        <button class="nav-buttons" id="9" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-6h4v6M10 20V9h4v11M15 20V4h4v16"/></svg>랭크</button>
-                        <button class="nav-buttons" id="8" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/><path d="M12 7.5V12l3 2"/></svg>시간표</button>
+                        <button class="nav-buttons" data-page="3" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4"/><path d="M6 5h12l-3 4 3 4H6"/></svg>디데이</button>
+                        <button class="nav-buttons" data-page="11" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h16v13H4z"/><path d="M4 10.5h16M8.5 4v4M15.5 4v4"/></svg>캘린더</button>
+                        <button class="nav-buttons" data-page="4" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l5-6 4 4 7-9"/><path d="M4 21h16"/></svg>체중</button>
+                        <button class="nav-buttons" data-page="6" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5H4.5c0 3 1 5 3.5 5M16 5h3.5c0 3-1 5-3.5 5M12 13v4M8.5 20h7"/></svg>게임 티어</button>
+                        <button class="nav-buttons" data-page="9" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-6h4v6M10 20V9h4v11M15 20V4h4v16"/></svg>랭크</button>
+                        <button class="nav-buttons" data-page="8" type="button"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/><path d="M12 7.5V12l3 2"/></svg>시간표</button>
                         <!-- 위키 is built and live (features/wiki.js, wiki_* tables) but hidden
                              for now; restore this button to bring it back. -->
-                        <!-- <button class="nav-buttons" id="10" type="button">위키</button> -->
+                        <!-- <button class="nav-buttons" data-page="10" type="button">위키</button> -->
                     </div>
                     <!-- shown by features/install.js in phone browsers only -->
                     <button id="installButton" class="install-button" type="button" hidden>앱 설치</button>
@@ -44,6 +44,16 @@
         </nav>
 
         <main id="screen" class="app-main"></main>
+
+        <!-- phones: 캘린더 is the app, so its parts are the tabs and every other
+             page is under 전체 (features/calendar-more.js) -->
+        <nav class="tab-bar" aria-label="하단 탭">
+            <button class="tab-button" data-page="11" type="button"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h16v13H4z"/><path d="M4 10.5h16M8.5 4v4M15.5 4v4"/></svg><span>캘린더</span></button>
+            <button class="tab-button" data-page="12" type="button"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/><path d="M8.2 12.3l2.6 2.6 5-5.4"/></svg><span>할 일</span></button>
+            <button class="tab-button" data-page="13" type="button"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z"/><path d="M15.5 15.5L20 20"/></svg><span>모아보기</span></button>
+            <button class="tab-button" data-page="14" type="button"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M15.5 4.9a3.5 3.5 0 0 1 0 6.4M17.5 14.4c2.1.8 3.5 2.6 3.5 5.1"/></svg><i id="friendsDot" class="tab-dot" hidden></i><span>친구</span></button>
+            <button class="tab-button" data-page="15" type="button"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg><span>전체</span></button>
+        </nav>
 
         <script type="module" src="app.js"></script>
     </body>

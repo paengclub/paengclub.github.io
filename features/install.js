@@ -1,7 +1,7 @@
 // features/install.js — the phone guide: how to put the site on the home screen,
 // and how to use it. Opens once by itself on the first visit from a phone
-// browser; later from the 앱 설치 button in the header or 캘린더 ••• → 사용법.
-// Exports initInstallGuide, openUsage.
+// browser; later from the 앱 설치 button in the header or the 전체 tab.
+// Exports initInstallGuide, canInstall, openInstall, openUsage.
 import { getCurrentSession } from "/features/auth.js";
 import { el, svg } from "/lib/dom.js";
 import { closeButton, isPhone, onPhoneChange, openSheet, sheetHead, sheetOpen } from "/lib/sheet.js";
@@ -78,7 +78,7 @@ async function install() {
     installPrompt = null; // it works only once
     await prompt.prompt();
     const { outcome } = await prompt.userChoice;
-    if (outcome === "accepted") showUsage();
+    if (outcome === "accepted") openUsage();
     else guide?.redraw();
 }
 
@@ -95,7 +95,7 @@ function drawInstall(body, sheet) {
             ]),
             el("ol", { class: "guide-list" }, installSteps())
         ]),
-        el("div", { class: "guide-actions" }, [action, button("사용법 보기", showUsage, !action)])
+        el("div", { class: "guide-actions" }, [action, button("사용법 보기", openUsage, !action)])
     );
 }
 
@@ -104,7 +104,7 @@ function drawUsage(body, sheet) {
         sheetHead("캘린더 사용법", { right: closeButton(sheet) }),
         el("div", { class: "guide", "data-scroll": "" }, [
             el("ul", { class: "guide-list" }, [
-                line("tap", "날짜 누르기", "그날의 일정이 떠요. 거기서 바로 추가할 수 있어요."),
+                line("tap", "날짜 누르기", "그날의 일정이 떠요. 같은 날짜를 한 번 더 누르면 새 일정을 적어요."),
                 line("drag", "날짜를 꾹 누른 채 끌기", "여러 날 이어지는 일정을 만들어요."),
                 line("swipe", "달력을 좌우로 밀기", "이전 달과 다음 달로 넘어가요."),
                 line("row", "일정을 왼쪽으로 밀기", "삭제 버튼이 나와요. 꾹 눌러 끌면 순서가 바뀌어요.")
@@ -119,28 +119,24 @@ function openGuide(draw, label) {
     guide = openSheet({ label, className: "sheet-guide", onclose: () => { guide = null; }, draw: (body, sheet) => draw(body, sheet) });
 }
 
-function showInstall() {
+export function openInstall() {
     localStorage.setItem(INSTALL_SEEN, "1");
     openGuide(drawInstall, "앱으로 설치하기");
 }
 
-function showUsage() {
+export function openUsage() {
     guide?.close();
     localStorage.setItem(USAGE_SEEN, "1");
     openGuide(drawUsage, "캘린더 사용법");
 }
 
-export function openUsage() {
-    showUsage();
-}
-
 // a narrow desktop window is not a phone
-function onPhoneBrowser() {
+export function canInstall() {
     return !installed && isPhone() && navigator.maxTouchPoints > 0;
 }
 
 function showButton() {
-    document.getElementById("installButton").hidden = !onPhoneBrowser();
+    document.getElementById("installButton").hidden = !canInstall();
 }
 
 // The event may come before or after the app has started, so listen right away.
@@ -157,13 +153,13 @@ window.addEventListener("appinstalled", () => {
 });
 
 export function initInstallGuide() {
-    document.getElementById("installButton").addEventListener("click", showInstall);
+    document.getElementById("installButton").addEventListener("click", openInstall);
     onPhoneChange(showButton);
     showButton();
     setTimeout(() => {
         if (sheetOpen() || !isPhone()) return; // already busy: next visit
-        if (onPhoneBrowser() && !localStorage.getItem(INSTALL_SEEN)) showInstall();
+        if (canInstall() && !localStorage.getItem(INSTALL_SEEN)) openInstall();
         // the installed app on an iPhone starts with its own empty storage
-        else if (installed && !localStorage.getItem(USAGE_SEEN)) showUsage();
+        else if (installed && !localStorage.getItem(USAGE_SEEN)) openUsage();
     }, FIRST_LOOK_MS);
 }

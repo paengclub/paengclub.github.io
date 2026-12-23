@@ -34,7 +34,7 @@ const ICONS = {
     send: ["M12 19V5M5.5 11.5L12 5l6.5 6.5"],
     search: ["M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20"],
     more: ["M5.5 12h.01M12 12h.01M18.5 12h.01"],
-    sort: ["M5 8h14M7.5 12.5h9M10 17h4"],
+    next: ["M9.5 5.5L16 12l-6.5 6.5"],
     check: ["M5 12.5l4.5 4.5L19 7.5"],
     lock: ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"],
     grip: ["M5 9h14M5 15h14"],
@@ -106,35 +106,31 @@ let lastCategoryId = null; // a new entry starts from the category used last
 
 // day: where the new entry goes (null = 언젠가). The category is asked first.
 export function startNewEntry(day, onSaved, end = day) {
-    const own = categoriesOf(myId());
-    if (own.length === 0) {
-        openComposer({ day, end, categoryId: null, onSaved });
-        return;
-    }
-    const range = end === day ? "" : `${dayLabel(day)} – ${dayLabel(end)}`;
-    pickCategory(lastCategoryId, (categoryId) => openComposer({ day, end, categoryId, onSaved }), { note: range });
+    openComposer({ day, end, categoryId: lastCategoryId, onSaved, askCategory: categoriesOf(myId()).length > 0 });
 }
 
-function pickCategory(current, onPick, { allowNone = false, note = "" } = {}) {
+function categoryPicker(current, onPick, { allowNone = false, note = "" } = {}) {
+    const own = categoriesOf(myId());
+    return [
+        sheetHead("카테고리 선택", { sub: note ? el("small", { text: note }) : null, right: el("button", { class: "text-action", type: "button", text: "편집", onclick: openCategories }) }),
+        el("div", { class: "cal-pick-grid" }, [...own, ...(allowNone || own.length === 0 ? [NO_CATEGORY] : [])].map((row) => el("button", {
+            type: "button",
+            class: row.id === current ? "active" : "",
+            style: `--cat:${row.color}`,
+            "aria-pressed": String(row.id === current),
+            onclick: () => onPick(row.id)
+        }, [el("span", { class: "cal-dot" }), el("span", { text: row.name })])))
+    ];
+}
+
+function pickCategory(current, onPick) {
     openSheet({
         label: "카테고리 선택",
         className: "sheet-pick",
-        draw: (body, sheet) => {
-            const own = categoriesOf(myId());
-            body.replaceChildren(
-                sheetHead("카테고리 선택", { sub: note ? el("small", { text: note }) : null, right: el("button", { class: "text-action", type: "button", text: "편집", onclick: openCategories }) }),
-                el("div", { class: "cal-pick-grid" }, [...own, ...(allowNone || own.length === 0 ? [NO_CATEGORY] : [])].map((row) => el("button", {
-                    type: "button",
-                    class: row.id === current ? "active" : "",
-                    style: `--cat:${row.color}`,
-                    "aria-pressed": String(row.id === current),
-                    onclick: () => {
-                        sheet.close();
-                        onPick(row.id);
-                    }
-                }, [el("span", { class: "cal-dot" }), el("span", { text: row.name })])))
-            );
-        }
+        draw: (body, sheet) => body.replaceChildren(...categoryPicker(current, (id) => {
+            sheet.close();
+            onPick(id);
+        }, { allowNone: true }))
     });
 }
 
@@ -207,7 +203,8 @@ function valuesFrom(draft, categoryId, title, tags, time) {
 // entry: what is being edited, or null for something new.
 // only: true = change just this date of a repeating entry (title and memo).
 // move(step): given when the entry can be reordered; puts it one place up/down.
-export function openComposer({ entry = null, only = false, day = null, end = day, categoryId = null, onSaved = null, move = null }) {
+// askCategory: the sheet starts with the categories and turns into the form.
+export function openComposer({ entry = null, only = false, day = null, end = day, categoryId = null, onSaved = null, move = null, askCategory = false }) {
     const item = entry?.item || null;
     let category = item ? item.category_id : categoryId;
     const draft = draftFrom(item, day, end);
@@ -311,7 +308,7 @@ export function openComposer({ entry = null, only = false, day = null, end = day
             })),
             only ? null : tool("tag", "태그", open.tags, toggle("tags", () => tags.focus())),
             only ? null : el("button", {
-                type: "button", class: "cal-compose-category", "data-watch": "category", onclick: () => pickCategory(category, (id) => { category = id; smooth(drawParts); }, { allowNone: true })
+                type: "button", class: "cal-compose-category", "data-watch": "category", onclick: () => pickCategory(category, (id) => { category = id; smooth(drawParts); })
             }, [el("span", { class: "cal-dot" }), el("span", { text: row.name })])
         ].filter(Boolean));
         if (open.tags) {
@@ -366,33 +363,43 @@ export function openComposer({ entry = null, only = false, day = null, end = day
     title.addEventListener("keydown", onEnter(save));
     tags.addEventListener("keydown", onEnter(save));
 
-    let first = "";
+    let first = null; // what the form held when it appeared; null = not there yet
+    const form = [
+        only ? el("p", { class: "cal-compose-note", text: `${dayLabel(entry.start)} 일정만 바꿔요` }) : null,
+        title, found, memo, checks, tagArea,
+        el("div", { class: "cal-compose-bar" }, [tools, send]),
+        item ? el("div", { class: "cal-compose-foot" }, [
+            move ? el("button", { type: "button", class: "text-action", text: "위로", onclick: () => move(-1) }) : null,
+            move ? el("button", { type: "button", class: "text-action", text: "아래로", onclick: () => move(1) }) : null,
+            el("button", { type: "button", class: "text-action danger", text: "삭제", onclick: async () => {
+                if (await deleteEntry(entry)) sheet.close();
+            } })
+        ]) : null
+    ].filter(Boolean);
+    const showForm = () => {
+        sheet.dialog.classList.remove("picking");
+        sheet.body.replaceChildren(...form);
+        drawParts();
+        first = snapshot();
+        title.focus({ preventScroll: true });
+        title.setSelectionRange(title.value.length, title.value.length);
+    };
     sheet = openSheet({
         label: item ? "할 일 수정" : "할 일 추가",
-        className: "sheet-compose",
-        guard: async () => !saving && (snapshot() === first || confirmSheet("작성 중인 내용을 버릴까요?", "버리기")),
+        className: `sheet-compose${askCategory ? " picking" : ""}`,
+        guard: async () => !saving && (first === null || snapshot() === first || confirmSheet("작성 중인 내용을 버릴까요?", "버리기")),
         draw: (body) => {
-            if (body.firstChild) return; // typed text must survive redraws
-            body.append(...[
-                only ? el("p", { class: "cal-compose-note", text: `${dayLabel(entry.start)} 일정만 바꿔요` }) : null,
-                title, found, memo, checks, tagArea,
-                el("div", { class: "cal-compose-bar" }, [tools, send]),
-                item ? el("div", { class: "cal-compose-foot" }, [
-                    move ? el("button", { type: "button", class: "text-action", text: "위로", onclick: () => move(-1) }) : null,
-                    move ? el("button", { type: "button", class: "text-action", text: "아래로", onclick: () => move(1) }) : null,
-                    el("button", { type: "button", class: "text-action danger", text: "삭제", onclick: async () => {
-                        if (await deleteEntry(entry)) sheet.close();
-                    } })
-                ]) : null
-            ].filter(Boolean));
+            // once the form is there it stays: typed text must survive redraws
+            if (!askCategory || first !== null) return;
+            body.replaceChildren(...categoryPicker(category, (id) => {
+                category = id;
+                sheet.smooth(showForm);
+            }, { note: end > day ? `${dayLabel(day)} – ${dayLabel(end)}` : "" }));
         }
     });
     drawChecks();
-    drawParts();
     drawFound();
-    first = snapshot();
-    title.focus();
-    title.setSelectionRange(title.value.length, title.value.length);
+    if (!askCategory) showForm();
 }
 
 // --- deleting and editing repeating entries ---
@@ -784,7 +791,8 @@ export function openSharing() {
 }
 
 // reload(): follows decide what the server sends, so everything is fetched anew.
-export function openFollows(reload) {
+// parts: which lists, in what order.
+export function followLists(reload, parts = ["requests", "followers", "sent"]) {
     const act = (action) => async (event) => {
         event.currentTarget.disabled = true;
         try {
@@ -799,27 +807,30 @@ export function openFollows(reload) {
     ]);
     const group = (title, list, empty) => section(`${title} ${list.length}`, list.length ? list : [el("p", { class: "muted-text", text: empty })]);
 
+    const me = myId();
+    const lists = {
+        requests: () => group("받은 요청", pendingRequests().map((follow) => row(follow.follower_id, "", [
+            el("button", { type: "button", class: "primary-button compact", text: "수락", onclick: act(() => acceptFollow(follow)) }),
+            el("button", { type: "button", class: "secondary-button compact", text: "거절", onclick: act(() => endFollow(follow)) })
+        ])), "받은 요청이 없어요."),
+        followers: () => group("내 팔로워", store.follows.filter((follow) => follow.owner_id === me && follow.status === "accepted").map((follow) => row(follow.follower_id, "", [
+            el("button", { type: "button", class: "text-action danger", text: "내보내기", onclick: act(() => endFollow(follow)) })
+        ])), "아직 팔로워가 없어요."),
+        sent: () => group("내가 팔로우", store.follows.filter((follow) => follow.follower_id === me).map((follow) => row(follow.owner_id, follow.status === "pending" ? "수락을 기다리는 중" : "", [
+            el("button", { type: "button", class: "text-action", text: follow.status === "pending" ? "요청 취소" : "팔로우 끊기", onclick: act(() => endFollow(follow)) })
+        ], "out")), "캘린더 위의 친구를 눌러 팔로우를 요청해 보세요.")
+    };
+    return parts.map((part) => lists[part]());
+}
+
+export function openFollows(reload) {
     openSheet({
         label: "팔로우",
         className: "sheet-page",
-        draw: (body, sheet) => {
-            const me = myId();
-            body.replaceChildren(
-                sheetHead("팔로우", { right: closeButton(sheet) }),
-                el("div", { "data-scroll": "", "data-scene": "follows" }, [
-                    group("받은 요청", pendingRequests().map((follow) => row(follow.follower_id, "", [
-                        el("button", { type: "button", class: "primary-button compact", text: "수락", onclick: act(() => acceptFollow(follow)) }),
-                        el("button", { type: "button", class: "secondary-button compact", text: "거절", onclick: act(() => endFollow(follow)) })
-                    ])), "받은 요청이 없어요."),
-                    group("내 팔로워", store.follows.filter((follow) => follow.owner_id === me && follow.status === "accepted").map((follow) => row(follow.follower_id, "", [
-                        el("button", { type: "button", class: "text-action danger", text: "내보내기", onclick: act(() => endFollow(follow)) })
-                    ])), "아직 팔로워가 없어요."),
-                    group("내가 팔로우", store.follows.filter((follow) => follow.follower_id === me).map((follow) => row(follow.owner_id, follow.status === "pending" ? "수락을 기다리는 중" : "", [
-                        el("button", { type: "button", class: "text-action", text: follow.status === "pending" ? "요청 취소" : "팔로우 끊기", onclick: act(() => endFollow(follow)) })
-                    ], "out")), "캘린더 위의 친구를 눌러 팔로우를 요청해 보세요.")
-                ])
-            );
-        }
+        draw: (body, sheet) => body.replaceChildren(
+            sheetHead("팔로우", { right: closeButton(sheet) }),
+            el("div", { "data-scroll": "", "data-scene": "follows" }, followLists(reload))
+        )
     });
 }
 

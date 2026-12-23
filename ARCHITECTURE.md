@@ -48,9 +48,10 @@ codebase without reading every file.
   timetable.js   시간표 (Everytime-style weekly class grid, public view / owner edit, 겹쳐보기 overlay)
   ranks.js       랭크 (personal competitive-rank tracker: accounts, per-role ranks)
   wiki.js        위키 (namuwiki-style group wiki: pages, history, namu-mark subset)
-  calendar.js    캘린더 page: month grid, day panel, lists behind the ••• menu
+  calendar.js    캘린더 page: month grid, day panel, lists; on phones five views, one per tab
   calendar-data.js   its data: loading, saving, undo, who may open what
   calendar-forms.js  its input screens: composer, date sheet, categories, sharing, follows
+  calendar-more.js  전체, the last phone tab: other pages, settings, account
   install.js     phone guide: add to home screen + how to use the calendar
 /tests           `node --test` from the repo root (pure logic only, no dependencies)
 manifest.webmanifest  makes the site installable as an app (icons in /images)
@@ -68,19 +69,22 @@ Two exceptions, both intentional and pre-existing:
 - `features/timer.js` imports `current_rendered_page` from `/app.js` (a small
   circular edge; keep `app.js` at root so this keeps resolving).
 
-There is no other feature→feature coupling, except that 캘린더's ••• menu opens
-the guide in `install.js` (the three `calendar*.js` files are one feature).
+There is no other feature→feature coupling, except that `calendar-more.js` opens
+the guide in `install.js` (the `calendar*.js` files are one feature; they also
+call `openPage()` from `/app.js`).
 
 ## The app shell (`app.js`)
 
 - Each tab is a numeric page id. `index.html` has `<button class="nav-buttons"
-  id="...">`; clicking sets `current_rendered_page` and calls
-  `myRenderFunction()`.
+  data-page="...">`; clicking calls `openPage(id)`, which sets
+  `current_rendered_page` and calls `myRenderFunction()`.
 - `myRenderFunction()` first calls each feature's `cleanupX()` for the tabs that
   are *not* active (so timers / realtime channels / listeners are torn down),
   clears `#screen`, then calls the active tab's `renderX()`.
 - Page ids → tabs: `3` dday(timer, where guests land), `4` weight, `6`
-  tier, `9` ranks, `8` timetable, `10` wiki, `11` calendar (where signed-in users land; second in the nav; ids are not positions). Ids `0`/`1`/`2`/`5`/`7` are retired (홈/미니게임/그림판/
+  tier, `9` ranks, `8` timetable, `10` wiki, `11` calendar (where signed-in users land; second in the nav; ids are not positions).
+  `12`–`15` are the calendar's other phone views (`VIEWS`): 할 일, 모아보기, 친구,
+  전체. Ids `0`/`1`/`2`/`5`/`7` are retired (홈/미니게임/그림판/
   자산관리/프로필, all removed) — left unused rather than renumbering
   everything.
 - Theme: **one light theme, no dark mode and no toggle.** Every colour is an
@@ -267,13 +271,19 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   neighbour painted later (the sticky weekday row, so the toolbar and day panel
   have a higher `z-index`) and a scroller's own box (so lists extend into their
   panel's `--pad` instead of stopping at the content width).
+- **On phones the month never scrolls**: weeks are equally high and `fitWeek()`
+  hides what doesn't fit behind `+n`. On wide screens a full week grows.
+- Choosing the chosen day again starts a new entry. Order is always by hand
+  (after ranges and timed entries); there are no other sort modes.
 - Not built: reminders, copying a friend's entry, statistics.
 
 ## Phones and the installed app
 
 - **Below 768px** (the breakpoint in `lib/sheet.js` and the last block of
-  `style.css`) the nav tabs are a fixed bar at the bottom, 캘린더 fills the space
-  between the bars, and sheets slide up from the bottom edge, except those
+  `style.css`) the site is mostly 캘린더: `.tab-bar` at the bottom holds its five
+  views, and every other page is reached through 전체, which reads the list from
+  the wide navigation. In those views the header is hidden and nothing scrolls but
+  the lists; the other pages keep the header. Sheets slide up from the bottom edge, except those
   opened with `popup: true` (the day's entries), which stay centred. Other tabs
   still use the older 720px block for their own layout.
 - Installable through `manifest.webmanifest` plus the `apple-*` tags in
@@ -283,13 +293,15 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   (`guide-usage`). The steps depend on the user agent: iOS, Samsung Internet,
   other Android (one tap when `beforeinstallprompt` fired), or an in-app browser
   such as KakaoTalk, where neither installing nor Google login works. The header's
-  앱 설치 button and 캘린더 ••• → 사용법 open them again.
+  앱 설치 button and the 전체 tab open them again.
 - Sheets are native `<dialog>`s sized to the *visual* viewport
   (`--view-height`), or the on-screen keyboard would cover them.
 - Keep inputs at 16px or more (iOS zooms in otherwise), touch targets at 44px,
   and add `env(safe-area-inset-*)` to anything fixed to a screen edge.
-- Don't put `backdrop-filter`/`transform` on `.app-nav` on phones: it would
-  become the containing block of the fixed tab bar.
+- `.sheet` is `overflow: clip`. As `hidden` it could still be scrolled, and the
+  browser did that to show the focused button, cancelling the slide-in. The panel
+  itself takes the first focus, so no button starts with a ring.
+- Focus rings show only while the keyboard is used (`html.pointing` otherwise).
 
 ## 시간표 겹쳐보기 (`features/timetable.js`)
 
@@ -360,8 +372,8 @@ that every plotted point is measured data.
    so `cleanup<Name>()` can release it.
 3. `index.html`: add `<button class="nav-buttons" id="<n>">라벨</button>`.
 4. `app.js`: import the two functions, add `cleanup` call for `!= n`, and a
-   `render` call for `== n` in `myRenderFunction()`. The button needs an icon
-   for the phone tab bar, which fits about seven tabs. If the tab needs to react to login/logout while it's open, add its
+   `render` call for `== n` in `myRenderFunction()`. The button needs an icon;
+   phones list it under 전체. If the tab needs to react to login/logout while it's open, add its
    page id to the whitelist in `app.js`'s `initAuth(...)` callback.
 5. If it needs data: add tables + RLS (+ a `migrations/*.sql` record) and read
    through `/supabaseClient.js`.
