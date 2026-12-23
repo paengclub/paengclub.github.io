@@ -37,7 +37,8 @@ codebase without reading every file.
   holidays.js    Korean public holidays 2026–2031 incl. substitutes (add a year = 3 lunar dates)
   calendar-core.js  pure calendar logic: dates, repeats, order, lanes, time/#tag parsing
   sheet.js       bottom sheets / dialogs / menus / confirms / toasts (one component)
-  gestures.js    touch: horizontal swipe, swipe-to-reveal, hold-to-reorder;
+  motion.js      animates between two drawings of a page (data-scene/-move/-watch)
+  gestures.js    touch: month paging that follows the finger, swipe-to-reveal, hold-to-reorder;
                  dayRange (drag across days, mouse too)
 /features        one module per tab; each renders into #screen and cleans up
   auth.js        Google auth/session + the profile-edit screen. Owns the session.
@@ -253,6 +254,15 @@ Modelled on the Planit app's functions and layout (none of its artwork).
 - **Dragging across days** (own calendar only) opens the composer with that range.
   A mouse starts at once; a finger holds 220ms first, because a quick swipe turns
   the month. `draw()` waits while `gestureActive()`.
+  A swipe pulls the next month in beside the current one (`swipePages`).
+- **Nothing jumps.** A redraw replaces the DOM, so a CSS transition can't bridge
+  it; `remember(root)` before and `play()` after do (`lib/motion.js`). New markup
+  that moves, appears or disappears needs `data-move` inside a `data-scene`; what
+  only changes colour needs `data-watch`. Sheets do this in `sheet.redraw()`, and
+  `sheet.smooth(change)` covers other changes, the sheet's height included.
+- **Show first, save after**: done, order, delete, category and follow changes
+  are drawn at once and put back if the save fails. Only the composer waits, so
+  that typed text is never lost.
 - **Shadows must not end in a hard edge.** Two things cut them: an opaque
   neighbour painted later (the sticky weekday row, so the toolbar and day panel
   have a higher `z-index`) and a scroller's own box (so lists extend into their

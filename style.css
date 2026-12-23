@@ -273,7 +273,7 @@ ul {
     border-radius: 12px;
     font-size: 0.94rem;
     font-weight: 700;
-    transition: background 0.15s ease;
+    transition: background 0.15s ease, opacity 0.15s ease, scale 0.12s ease-out;
 }
 
 .primary-button,
@@ -2606,7 +2606,6 @@ h5.wiki-heading {
     background: var(--app-surface-alt);
     font-size: 0.87rem;
     font-weight: 600;
-    transition: background 0.15s ease, color 0.15s ease;
 }
 
 .cal-person.active {
@@ -2795,9 +2794,26 @@ h5.wiki-heading {
 
 /* weeks share the height equally; a full one grows and the month scrolls */
 .cal-weeks {
+    position: relative;
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
+}
+
+/* the month next door, while a finger pulls it in (swipePages) */
+.cal-weeks.beside {
+    position: absolute;
+    top: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.cal-weeks.beside.next {
+    left: 100%;
+}
+
+.cal-weeks.beside.previous {
+    right: 100%;
 }
 
 .cal-weeks.from-right {
@@ -2835,6 +2851,7 @@ h5.wiki-heading {
 }
 
 .cal-day {
+    position: relative;
     display: flex;
     grid-row: 1 / -1;
     justify-content: center;
@@ -2849,6 +2866,7 @@ h5.wiki-heading {
 }
 
 .cal-day span {
+    position: relative;
     display: grid;
     place-items: center;
     min-width: 20px;
@@ -2871,8 +2889,15 @@ h5.wiki-heading {
     opacity: 0.3;
 }
 
-.cal-day.selected {
+.cal-day-mark {
+    position: absolute;
+    inset: 0;
+    border-radius: 10px;
     background: var(--cal-selected);
+}
+
+.cal-day.picked .cal-day-mark {
+    opacity: 0;
 }
 
 /* days being dragged over for a new range (dayRange in lib/gestures.js) */
@@ -2958,6 +2983,7 @@ h5.wiki-heading {
     margin-top: 24px;
     border-radius: 4px;
     background: var(--cal-selected);
+    animation: cal-wait 0.7s ease-in-out infinite alternate;
 }
 
 /* day panel: a white sheet lying over the month's right edge; its shadow falls
@@ -3051,7 +3077,11 @@ h5.wiki-heading {
     color: var(--ink);
     background: var(--cat);
     transform: translateX(var(--shift));
-    transition: transform 0.15s ease-out, box-shadow 0.15s ease-out;
+    transition: transform 0.18s ease-out, box-shadow 0.15s ease-out, background 0.15s ease, scale 0.15s ease-out;
+}
+
+.cal-card.swiping .cal-card-front {
+    transition: none;
 }
 
 .cal-card-behind {
@@ -3243,6 +3273,25 @@ html.has-sheet {
     animation: sheet-fade 0.2s ease-out;
 }
 
+.sheet.closing {
+    pointer-events: none;
+}
+
+.sheet.closing::backdrop {
+    background: transparent;
+    transition: background 0.15s ease-in;
+}
+
+.sheet.closing .sheet-panel {
+    opacity: 0;
+    transform: scale(0.97);
+}
+
+/* its height is being animated: no scroll bar meanwhile */
+.sheet.growing .sheet-body {
+    overflow: hidden;
+}
+
 .sheet-panel {
     display: flex;
     flex-direction: column;
@@ -3251,6 +3300,7 @@ html.has-sheet {
     border-radius: 20px;
     background: #ffffff;
     box-shadow: 0 12px 48px rgba(0, 0, 0, 0.18);
+    transition: opacity 0.12s ease-in, transform 0.12s ease-in, background 0.2s ease;
     animation: sheet-pop 0.15s ease-out;
 }
 
@@ -3593,7 +3643,21 @@ html.has-sheet {
     font-size: 14px;
     font-weight: 500;
     transform: translateX(-50%);
-    animation: sheet-fade 0.15s ease-out;
+    transition: opacity 0.14s ease-in, translate 0.14s ease-in;
+    animation: toast-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.toast.closing {
+    opacity: 0;
+    translate: 0 8px;
+    pointer-events: none;
+}
+
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        translate: 0 14px;
+    }
 }
 
 .toast.danger {
@@ -3649,6 +3713,7 @@ html.has-sheet {
 }
 
 .cal-segment {
+    position: relative;
     display: flex;
     flex: 0 0 auto;
     padding: 3px;
@@ -3656,7 +3721,21 @@ html.has-sheet {
     background: var(--app-surface-alt);
 }
 
+/* the white part under the chosen one; it slides (data-move) */
+.cal-segment-thumb {
+    --share: calc((100% - 6px) / var(--count));
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: calc(3px + var(--share) * var(--at));
+    width: var(--share);
+    border-radius: 9px;
+    background: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
 .cal-segment button {
+    position: relative;
     flex: 1;
     min-height: 40px;
     border: 0;
@@ -3669,8 +3748,6 @@ html.has-sheet {
 
 .cal-segment button.active {
     color: var(--cal-text);
-    background: #ffffff;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
 
 .cal-dot {
@@ -3852,8 +3929,16 @@ html.has-sheet {
     background: var(--cat);
 }
 
+/* nothing to send yet */
 .cal-send:disabled {
+    opacity: 0;
+    scale: 0.6;
+}
+
+.cal-send.busy {
     opacity: 0.5;
+    scale: 1;
+    animation: cal-wait 0.6s ease-in-out 0.2s infinite alternate;
 }
 
 .cal-compose-foot {
@@ -4077,9 +4162,14 @@ html.has-sheet {
     -webkit-user-select: none;
 }
 
+.cal-category-row {
+    transition: background 0.15s ease, box-shadow 0.15s ease-out, scale 0.15s ease-out;
+}
+
 .cal-category-row.lifted {
     z-index: 2;
     box-shadow: var(--cal-lift);
+    scale: 1.02;
 }
 
 .cal-category-main {
@@ -4288,6 +4378,223 @@ html.has-sheet {
     margin: 0;
     color: var(--cal-sub);
     font-size: 13px;
+}
+
+/* ------------------------------------------- 캘린더: feedback and movement */
+
+/* Moves between two drawings of the page are done by lib/motion.js; here is what
+   answers a pointer, and the small animations it switches on. :where() keeps
+   these weak, so a component can still say otherwise. */
+:where(.cal-shell, .sheet) button {
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, scale 0.12s ease-out;
+}
+
+:where(.cal-shell, .sheet) button:active {
+    scale: 0.95;
+}
+
+/* large or edge-to-edge things darken instead of shrinking */
+.cal-shell .cal-day:active,
+.sheet .cal-mini-day:active,
+.sheet .menu button:active,
+.sheet .cal-category-main:active,
+.cal-card button:active {
+    scale: none;
+}
+
+.sheet .primary-button:active,
+.cal-shell .cal-add:active,
+.sheet .cal-add:active {
+    scale: 0.98;
+}
+
+.cal-day {
+    transition: background 0.12s ease, border-radius 0.12s ease;
+}
+
+.cal-day:active:not(.picked) {
+    background: var(--cal-selected);
+}
+
+.menu button:active,
+.cal-category-main:active {
+    background: var(--cal-selected);
+}
+
+.cal-card:not(.lifted, .swiping):has(.cal-card-main:active) .cal-card-front {
+    scale: 0.98;
+    background: color-mix(in srgb, var(--cat) 92%, #000000);
+}
+
+.cal-check,
+.cal-mini-day span,
+.cal-visibility label,
+.cal-compose-bar {
+    transition: background 0.15s ease, color 0.15s ease, scale 0.12s ease-out;
+}
+
+.cal-card-check:active .cal-check,
+.cal-mini-day:active span {
+    scale: 0.86;
+}
+
+:where(.cal-shell, .sheet) :is(.secondary-button, .text-action):disabled {
+    opacity: 0.5;
+}
+
+@media (hover: hover) {
+    .cal-person:hover:not(.active),
+    .cal-tag:is(button):hover:not(.active),
+    .cal-weekday-row button:hover:not(.active),
+    .cal-add:hover,
+    .cal-visibility label:hover:not(:has(:checked)) {
+        background: var(--app-line);
+    }
+
+    .cal-card-front:hover {
+        background: color-mix(in srgb, var(--cat) 94%, #000000);
+    }
+
+    .cal-card-check:hover .cal-check:not(.on),
+    .cal-compose-check .cal-check:hover:not(.on) {
+        background: rgba(255, 255, 255, 0.45);
+    }
+
+    .cal-segment button:hover:not(.active) {
+        color: var(--cal-text);
+    }
+
+    .cal-mini-day:hover:not(.on) span {
+        background: rgba(0, 0, 0, 0.06);
+    }
+
+    .cal-category-row:hover:not(.lifted),
+    .cal-switch-row:hover {
+        background: #f8f8fa;
+    }
+
+    .cal-switch-row {
+        border-radius: 12px;
+    }
+
+    .cal-colors button:hover:not(.active) {
+        scale: 1.08;
+    }
+
+    .cal-send:hover,
+    .cal-compose-when:hover,
+    .cal-compose-category:hover,
+    .cal-compose-found button:hover {
+        background: color-mix(in srgb, var(--cat) 60%, #ffffff);
+    }
+
+    /* rows that can be dragged say so */
+    .cal-card[data-sort] .cal-card-main,
+    .cal-category-row {
+        cursor: grab;
+    }
+
+    .sorting,
+    .sorting * {
+        cursor: grabbing !important;
+    }
+}
+
+/* done: the circle pops and the check is drawn */
+.cal-check.changed.on {
+    animation: cal-pop 0.3s ease-out;
+}
+
+.cal-check.changed.on path {
+    stroke-dasharray: 20;
+    animation: cal-draw 0.24s ease-out;
+}
+
+.cal-check.changed:not(.on) .icon {
+    animation: cal-undone 0.15s ease-in;
+}
+
+.cal-colors button.changed.active {
+    animation: cal-pop 0.24s ease-out;
+}
+
+.cal-mini-day.changed:is(.between, .first, .last) {
+    animation: cal-band 0.18s ease-out;
+}
+
+.cal-mini-grid.from-right {
+    animation: cal-from-right 0.2s ease-out;
+}
+
+.cal-mini-grid.from-left {
+    animation: cal-from-left 0.2s ease-out;
+}
+
+.cal-compose-memo,
+.cal-compose-tag-area {
+    animation: cal-appear 0.2s ease-out;
+}
+
+/* a dropped row keeps its shadow until it has landed */
+.cal-card.settling,
+.cal-category-row.settling {
+    z-index: 2;
+}
+
+.cal-card.settling .cal-card-front,
+.cal-category-row.settling {
+    animation: cal-land 0.24s ease-out;
+}
+
+.leaving {
+    pointer-events: none;
+}
+
+@keyframes cal-pop {
+    40% {
+        scale: 1.22;
+    }
+}
+
+@keyframes cal-draw {
+    from {
+        stroke-dashoffset: 20;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes cal-undone {
+    from {
+        opacity: 1;
+    }
+}
+
+@keyframes cal-band {
+    from {
+        background-size: 0 36px;
+    }
+}
+
+@keyframes cal-appear {
+    from {
+        opacity: 0;
+        translate: 0 -6px;
+    }
+}
+
+@keyframes cal-land {
+    from {
+        box-shadow: var(--cal-lift);
+        scale: 1.02;
+    }
+}
+
+@keyframes cal-wait {
+    to {
+        opacity: 0.4;
+    }
 }
 
 /* ----------------------------------------------------------------- motion */
@@ -4609,18 +4916,14 @@ body {
     .sheet .sheet-panel {
         width: 100%;
         border-radius: 20px 20px 0 0;
-        transition: height 0.22s ease-out, transform 0.18s ease-out;
+        transition: height 0.22s ease-out, transform 0.18s ease-out, background 0.2s ease;
         animation: sheet-up 0.22s ease-out;
     }
 
     .sheet.closing .sheet-panel {
+        opacity: 1;
         transform: translateY(100%) !important;
         transition: transform 0.18s ease-in;
-    }
-
-    .sheet.closing::backdrop {
-        background: transparent;
-        transition: background 0.18s ease-in;
     }
 
     .sheet-grip {
@@ -4651,7 +4954,7 @@ body {
     /* a popup stays a card in the middle of the screen */
     .sheet.popup {
         align-items: center;
-        padding: calc(16px + env(safe-area-inset-top)) 20px calc(16px + env(safe-area-inset-bottom));
+        padding: calc(16px + env(safe-area-inset-top)) 28px calc(16px + env(safe-area-inset-bottom));
     }
 
     .sheet.popup .sheet-panel {
@@ -4675,7 +4978,7 @@ body {
     }
 
     .sheet-day .sheet-panel {
-        height: clamp(min(100%, 340px), 68%, 560px);
+        height: clamp(min(100%, 330px), 62%, 500px);
     }
 
     .sheet-page .sheet-panel {

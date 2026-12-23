@@ -110,6 +110,8 @@ async function rows(query) {
     return data || [];
 }
 
+let writes = 0; // bumped when a save starts and when it ends
+
 async function allRows(makeQuery) {
     const all = [];
     for (let from = 0; ; from += PAGE_SIZE) {
@@ -119,8 +121,9 @@ async function allRows(makeQuery) {
     }
 }
 
-export async function loadBase() {
+export async function loadBase(attempt = 0) {
     const user = store.user;
+    const before = writes;
     const [people, calendars, follows, categories] = await Promise.all([
         rows(supabase.from("profiles").select("id, display_name, nickname, avatar_url, bio").order("created_at", { ascending: true })),
         rows(supabase.from("calendars").select("user_id, visibility, is_active").order("created_at", { ascending: true })),
@@ -128,11 +131,10 @@ export async function loadBase() {
         rows(supabase.from("calendar_categories").select(CATEGORY_COLUMNS))
     ]);
     if (user !== myId() || user !== store.user) return false; // signed in or out meanwhile
+    if (before !== writes && attempt < 3) return loadBase(attempt + 1); // older than what was just saved
     Object.assign(store, { people, calendars, follows, categories });
     return true;
 }
-
-let writes = 0; // bumped when a save starts and when it ends
 
 export async function loadOwner(id) {
     const user = store.user;
@@ -232,11 +234,29 @@ export async function saveItem(id, values) {
 
 // Changes one date of a repeating item and leaves the others alone.
 export async function saveOccurrence(entry, values) {
+    if ("is_deleted" in values) return await hideOccurrence(entry, values);
     const [saved] = await write(supabase.from("calendar_item_overrides")
         .upsert({ item_id: entry.item.id, occurrence_date: entry.date, ...values }, { onConflict: "item_id,occurrence_date" })
         .select(OVERRIDE_COLUMNS));
     putOverride(saved);
     notify();
+}
+
+// Deleting shows at once, and comes back if it could not be saved.
+async function hideOccurrence(entry, values) {
+    const { id } = entry.item;
+    const before = overridesOf(myId()).get(id)?.get(entry.date);
+    putOverride({ item_id: id, occurrence_date: entry.date, title: null, memo: null, sort_order: null, is_done: false, ...before, ...values });
+    notify();
+    try {
+        await write(supabase.from("calendar_item_overrides")
+            .upsert({ item_id: id, occurrence_date: entry.date, ...values }, { onConflict: "item_id,occurrence_date" }).select("item_id"));
+    } catch (error) {
+        if (before) putOverride(before);
+        else mine()?.overrides.get(id)?.delete(entry.date);
+        notify();
+        throw error;
+    }
 }
 
 const wanted = new Map(); // entry key -> the done state last asked for
@@ -269,11 +289,20 @@ export async function setDone(entry, done) {
 // Returns a function that puts everything back.
 export async function removeItem(item) {
     const changes = [...(overridesOf(myId()).get(item.id)?.values() || [])];
-    await write(supabase.from("calendar_items").delete().eq("id", item.id).select("id"));
     const own = mine();
     own.items = own.items.filter((row) => row.id !== item.id);
     own.overrides.delete(item.id);
-    notify();
+    notify(); // gone at once; back below if the server refuses
+    try {
+        await write(supabase.from("calendar_items").delete().eq("id", item.id).select("id"));
+    } catch (error) {
+        if (mine()) {
+            putItem(item);
+            changes.forEach(putOverride);
+            notify();
+        }
+        throw error;
+    }
     return async () => {
         const { created_at: unused, ...row } = item;
         // its category may have been deleted in the meantime
@@ -293,11 +322,15 @@ export async function patchItems(patches) {
         values: Object.fromEntries(Object.keys(values).map((key) => [key, item[key]]))
     }));
     const run = async (list) => {
+        const before = list.map(({ item }) => itemsOf(myId()).find((row) => row.id === item.id));
+        list.forEach(({ values }, index) => before[index] && putItem({ ...before[index], ...values }));
+        notify();
         const results = await Promise.allSettled(list.map(({ item, values }) => write(
             supabase.from("calendar_items").update(values).eq("id", item.id).select(ITEM_COLUMNS))));
-        for (const result of results) if (result.status === "fulfilled") putItem(result.value[0]);
+        if (results.every((result) => result.status === "fulfilled")) return;
+        results.forEach((result, index) => result.status === "rejected" && before[index] && mine() && putItem(before[index]));
         notify();
-        if (results.some((result) => result.status === "rejected")) throw new Error(SAVE_ERROR);
+        throw new Error(SAVE_ERROR);
     };
     await run(patches);
     return () => run(old);
@@ -335,17 +368,33 @@ export async function saveOrder(entries) {
 
 // --- categories, calendar, follows ---
 
+function putCategory(row) {
+    store.categories = [...store.categories.filter((other) => other.id !== row.id), row];
+}
+
 export async function saveCategory(id, values) {
-    const [saved] = id
-        ? await write(supabase.from("calendar_categories").update(values).eq("id", id).select(CATEGORY_COLUMNS))
-        : await write(supabase.from("calendar_categories").insert({
-            ...values,
-            user_id: myId(),
-            sort_order: Math.max(-1, ...categoriesOf(myId()).map((row) => row.sort_order)) + 1
-        }).select(CATEGORY_COLUMNS));
-    store.categories = [...store.categories.filter((row) => row.id !== saved.id), saved];
+    const before = store.categories.find((row) => row.id === id);
+    if (before) {
+        putCategory({ ...before, ...values });
+        notify();
+        try {
+            await inTurn(`category-${id}`, () => write(supabase.from("calendar_categories").update(values).eq("id", id).select("id")));
+        } catch (error) {
+            const row = store.categories.find((other) => other.id === id);
+            const old = Object.fromEntries(Object.keys(values).map((key) => [key, before[key]]));
+            if (row) putCategory({ ...row, ...old });
+            notify();
+            throw error;
+        }
+        return;
+    }
+    const [saved] = await write(supabase.from("calendar_categories").insert({
+        ...values,
+        user_id: myId(),
+        sort_order: Math.max(-1, ...categoriesOf(myId()).map((row) => row.sort_order)) + 1
+    }).select(CATEGORY_COLUMNS));
+    putCategory(saved);
     notify();
-    return saved;
 }
 
 export async function removeCategory(id) {
@@ -358,7 +407,21 @@ export async function removeCategory(id) {
 export async function orderCategories(ids) {
     const changed = ids.map((id, index) => ({ row: store.categories.find((other) => other.id === id), index }))
         .filter(({ row, index }) => row && row.sort_order !== index);
-    await Promise.all(changed.map(({ row, index }) => saveCategory(row.id, { sort_order: index })));
+    const show = (list) => {
+        for (const { id, sort } of list) {
+            const row = store.categories.find((other) => other.id === id);
+            if (row) putCategory({ ...row, sort_order: sort });
+        }
+        notify(); // once, for all of them
+    };
+    show(changed.map(({ row, index }) => ({ id: row.id, sort: index })));
+    try {
+        await inTurn("categories", () => Promise.all(changed.map(({ row, index }) => write(
+            supabase.from("calendar_categories").update({ sort_order: index }).eq("id", row.id).select("id")))));
+    } catch (error) {
+        show(changed.map(({ row }) => ({ id: row.id, sort: row.sort_order })));
+        throw error;
+    }
 }
 
 export async function createCalendar(visibility) {
@@ -375,11 +438,16 @@ export async function requestFollow(ownerId) {
     await write(supabase.from("calendar_follows").insert({ owner_id: ownerId, follower_id: myId() }).select("owner_id"));
 }
 
+// Shown at once. The caller reloads afterwards, which also undoes it on failure.
 export async function acceptFollow(row) {
+    store.follows = store.follows.map((other) => (other === row ? { ...row, status: "accepted" } : other));
+    notify();
     await write(supabase.from("calendar_follows").update({ status: "accepted" }).eq("owner_id", row.owner_id).eq("follower_id", row.follower_id).select("owner_id"));
 }
 
 export async function endFollow(row) {
+    store.follows = store.follows.filter((other) => other !== row);
+    notify();
     await write(supabase.from("calendar_follows").delete().eq("owner_id", row.owner_id).eq("follower_id", row.follower_id).select("owner_id"));
 }
 
