@@ -395,7 +395,7 @@ function drawSeries(series, scales, rect) {
     ctx.rect(
         padding.left,
         padding.top,
-        rect.width - padding.left - padding.right,
+        rect.width - padding.left - padding.right + 8, // the last dot lies on the edge
         rect.height - padding.top - padding.bottom
     );
     ctx.clip();
@@ -495,8 +495,14 @@ function paintFrame() {
     ctx.translate(-offset, 0);
 
     drawAxis(rect, bounds, scales);
+    // nothing of the plot under the pinned axis, where its edge would peek out
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(offset + padding.left, 0, rect.viewWidth, rect.height);
+    ctx.clip();
     drawGrid(rect, bounds, scales);
     drawSeries(series, scales, rect);
+    ctx.restore();
 }
 
 function nearestPoint(event) {

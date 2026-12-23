@@ -51,6 +51,7 @@ codebase without reading every file.
   calendar.js    캘린더 page: month grid, day panel, lists; on phones five views, one per tab
   calendar-data.js   its data: loading, saving, undo, who may open what
   calendar-forms.js  its input screens: composer, date sheet, categories, sharing, follows
+  calendar-side.js  the left column on wide screens: people, categories, lists
   calendar-more.js  전체, the last phone tab: other pages, settings, account
   install.js     phone guide: add to home screen + how to use the calendar
 /tests           `node --test` from the repo root (pure logic only, no dependencies)
@@ -272,9 +273,15 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   neighbour painted later (the sticky weekday row, so the toolbar and day panel
   have a higher `z-index`) and a scroller's own box (so lists extend into their
   panel's `--pad` instead of stopping at the content width).
-- **On phones the month never scrolls**: weeks are equally high and `fitWeek()`
-  hides what doesn't fit behind `+n`. On wide screens a full week grows.
-- Choosing the chosen day again starts a new entry. Order is always by hand
+- **The month never scrolls**: weeks are equally high and `fitWeek()` hides what
+  doesn't fit behind `+n`.
+- **Wide screens**: from 1200px three columns (`calendar-side.js`, month, day
+  panel); from 768px people are a strip and the rest is behind •••. The right
+  panel shows the day or one of the lists (`panel`), never a sheet. Its one-line
+  input is `quickAdd()`. A chip opens its entry and can be dragged to another day
+  (`chipGestures`; not single dates of a repeat). Keys: T, N, /, ← →, Esc.
+- Choosing the chosen day again starts a new entry (on wide screens: moves to the
+  one-line input). Order is always by hand
   (after ranges and timed entries); there are no other sort modes.
 - Not built: reminders, copying a friend's entry, statistics.
 
@@ -286,7 +293,8 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   the wide navigation. In those views the header is hidden and nothing scrolls but
   the lists; the other pages keep the header. Someone else's calendar opens
   *inside* 친구 (`visit` in `calendar.js`) and every other view stays mine;
-  `turnTo()` swaps the two. There are no month or + buttons. Sheets slide up from the bottom edge, except those
+  `turnTo()` swaps the two. There are no month, 오늘
+  or + buttons (tapping the 캘린더 tab again returns to today). Sheets are cards that slide up from the bottom edge, except those
   opened with `popup: true` (the day's entries), which stay centred. Other tabs
   still use the older 720px block for their own layout.
 - Installable through `manifest.webmanifest` plus the `apple-*` tags in
@@ -304,6 +312,7 @@ Modelled on the Planit app's functions and layout (none of its artwork).
 - `.sheet` is `overflow: clip`. As `hidden` it could still be scrolled, and the
   browser did that to show the focused button, cancelling the slide-in. The panel
   itself takes the first focus, so no button starts with a ring.
+- While the keyboard is up `html.keyboard` is set (`fitViewport()`).
 - Focus rings show only while the keyboard is used (`html.pointing` otherwise).
 
 ## 시간표 겹쳐보기 (`features/timetable.js`)
