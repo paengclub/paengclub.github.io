@@ -253,8 +253,10 @@ Modelled on the Planit app's functions and layout (none of its artwork).
 - **Dragging across days** (own calendar only) opens the composer with that range.
   A mouse starts at once; a finger holds 220ms first, because a quick swipe turns
   the month. `draw()` waits while `gestureActive()`.
-- No soft shadows inside the frame: the sticky weekday row is opaque and cuts
-  them off with a hard edge. Buttons are flat grey, the panel has a line.
+- **Shadows must not end in a hard edge.** Two things cut them: an opaque
+  neighbour painted later (the sticky weekday row, so the toolbar and day panel
+  have a higher `z-index`) and a scroller's own box (so lists extend into their
+  panel's `--pad` instead of stopping at the content width).
 - Not built: reminders, copying a friend's entry, statistics.
 
 ## Phones and the installed app

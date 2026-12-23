@@ -2553,6 +2553,7 @@ h5.wiki-heading {
     --cal-selected: #f1f1f3;
     --cal-field: #f2f4fa;
     --cal-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+    --cal-lift: 0 4px 16px rgba(0, 0, 0, 0.18); /* a row being dragged */
 }
 
 .cal-shell .red,
@@ -2560,8 +2561,10 @@ h5.wiki-heading {
     color: var(--cal-red);
 }
 
+/* room for the frame's shadow when the window is too short and the page scrolls;
+   1px under --cal-bottom so that rounding never causes a scroll bar */
 .app-main:has(.cal-shell) {
-    padding-bottom: 0;
+    padding-bottom: 23px;
 }
 
 .cal-shell {
@@ -2668,7 +2671,10 @@ h5.wiki-heading {
     min-height: 0;
 }
 
+/* above the opaque weekday row, or that cuts the buttons' shadows off */
 .cal-toolbar {
+    position: relative;
+    z-index: 2;
     display: flex;
     flex: 0 0 auto;
     align-items: center;
@@ -2706,7 +2712,8 @@ h5.wiki-heading {
     border: 0;
     border-radius: var(--app-radius-pill);
     color: var(--cal-text);
-    background: var(--app-surface-alt);
+    background: #ffffff;
+    box-shadow: var(--cal-shadow);
 }
 
 .cal-step {
@@ -2913,7 +2920,7 @@ h5.wiki-heading {
     .cal-round:hover,
     .cal-today:hover,
     .cal-title:hover {
-        background: var(--app-line);
+        background: var(--cal-selected);
     }
 }
 
@@ -2953,16 +2960,19 @@ h5.wiki-heading {
     background: var(--cal-selected);
 }
 
-/* day panel: a line, not a shadow, sets it off; the month's sticky weekday row
-   would cut a shadow off with a hard edge (same reason the buttons are flat) */
+/* day panel: a white sheet lying over the month's right edge; its shadow falls
+   on everything there */
 .cal-panel {
+    position: relative;
+    z-index: 3;
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    padding: 18px 20px 24px;
-    border-left: 1px solid var(--app-line);
+    --pad: 20px;
+    padding: 18px var(--pad) 24px;
     background: #ffffff;
+    box-shadow: -6px 0 24px rgba(0, 0, 0, 0.05);
 }
 
 .cal-panel-head {
@@ -2997,6 +3007,15 @@ h5.wiki-heading {
     min-height: 0;
     overflow: hidden auto;
     overscroll-behavior: contain;
+}
+
+/* Lists reach out to the edges of their panel. A scroller cuts off whatever
+   sticks out of it, so at its content's width it would cut the shadow of a
+   lifted row. --pad is the panel's side padding. */
+.cal-panel > .cal-cards,
+.sheet-body > [data-scroll] {
+    margin: -12px calc(-1 * var(--pad));
+    padding: 12px var(--pad);
 }
 
 .cal-add {
@@ -3057,7 +3076,7 @@ h5.wiki-heading {
 }
 
 .cal-card.lifted .cal-card-front {
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--cal-lift);
     transform: scale(1.02);
 }
 
@@ -3241,7 +3260,8 @@ html.has-sheet {
     flex-direction: column;
     gap: 12px;
     min-height: 0;
-    padding: 16px 20px 20px;
+    --pad: 20px;
+    padding: 16px var(--pad) 20px;
     overflow: hidden auto;
     overscroll-behavior: contain;
 }
@@ -4059,7 +4079,7 @@ html.has-sheet {
 
 .cal-category-row.lifted {
     z-index: 2;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+    box-shadow: var(--cal-lift);
 }
 
 .cal-category-main {
@@ -4541,7 +4561,13 @@ body {
     }
 
     .cal-step {
-        background: transparent;
+        box-shadow: none;
+    }
+
+    .cal-round,
+    .cal-today {
+        box-shadow: none;
+        background: var(--app-surface-alt);
     }
 
     .cal-today {
@@ -4618,7 +4644,8 @@ body {
     }
 
     .sheet-body {
-        padding: 2px 16px calc(16px + env(safe-area-inset-bottom));
+        --pad: 16px;
+        padding: 2px var(--pad) calc(16px + env(safe-area-inset-bottom));
     }
 
     /* a popup stays a card in the middle of the screen */
