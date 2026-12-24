@@ -284,12 +284,13 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   `data-keep` keys so focus and scroll positions survive that.
 - The month grid: day cells are full-height buttons; chips are laid over them in
   lanes with `pointer-events: none`. The month scrolls when a week overflows.
-- **Taking an entry to another day** (`carry.js`): from the month (mouse: drag the
-  chip; finger: hold it) or a card out of the day panel or popup. Beside the day it is
+- **Taking an entry to another day** (`carry.js`): a card is dragged out of the
+  day panel or popup, never a chip of the month. Another finger or ← → turns the month
+  meanwhile, which must not redraw the list (`turn`). Beside the day it is
   put down on a small dialog (`.sheet-tip`) asks 이동 or 복사; nothing changes before
   that. One date of a repeat becomes an entry of its own. What it does is in
   `calendar.js` (`onCarry`).
-- **Dragging across days** (own calendar only, not starting on an entry with a finger) opens the composer with that range.
+- **Dragging across days** (own calendar only) opens the composer with that range.
   A mouse starts at once; a finger holds 220ms first, because a quick swipe turns
   the month; holding still for 600ms (or lifting on the same day) starts an entry
   there. `draw()` waits while `gestureActive()`.
@@ -335,8 +336,7 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   place of the month (`stage`). The right
   panel shows the day or one of the lists (`panel`), never a sheet. The form at
   its bottom is `panelComposer()`; new entries never open a dialog there. A click on a chip shows that day, or opens the entry (`localStorage` `chip-click`); it can be dragged to another day. Keys: T, N, /, ← →, Esc.
-- Choosing the chosen day again starts a new entry (on wide screens: moves to
-  the form). Order is always by hand
+- Choosing the chosen day again moves to the form; phones open the day again. Order is always by hand
   (after ranges and timed entries); there are no other sort modes.
 - Not built: reminders, copying a friend's entry, statistics.
 

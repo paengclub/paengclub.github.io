@@ -194,11 +194,11 @@ function goMonth(by) {
     draw();
 }
 
-// Choosing the day that is already chosen adds something to it.
+// Choosing the day that is already chosen goes on to the form beside it (wide
+// screens); on phones it opens the day again.
 function selectDay(day) {
-    if (day === selected && isMine() && !daySheet && (isPhone() || panel === "day")) {
-        if (isPhone()) startNewEntry(day, showSaved);
-        else composer.focus();
+    if (day === selected && isMine() && !isPhone() && panel === "day") {
+        composer.focus();
         return;
     }
     panel = "day";
@@ -722,8 +722,14 @@ onCarry({
             from: entry.start, to: entry.end, ghost: el("span", { class: "cal-chip", "aria-hidden": "true", style: tint(entry), text: entry.title }), entry
         };
     },
+    turn(step) {
+        month = shiftMonth(month, step);
+        focusDay = null;
+        slide = step;
+        shell.querySelector(".cal-main").replaceChildren(drawToolbar(), drawMonth());
+    },
     // Put down on a day: asks beside it what that means.
-    drop({ key, cell, start, back, done }) {
+    drop({ key, cell, start, done }) {
         const { entry } = this.find(key);
         daySheet?.close();
         let chosen = false;
@@ -738,10 +744,10 @@ onCarry({
             className: "sheet-tip",
             popup: true,
             beside: cell,
-            onclose: () => { if (!chosen) back(); },
+            onclose: () => { if (!chosen) done(); },
             draw: (body, sheet) => body.replaceChildren(
                 el("p", { text: end > start ? `${dayLabel(start)} – ${dayLabel(end)}` : dayLabel(start) }),
-                el("div", {}, [
+                el("div", { class: "menu" }, [
                     el("button", { type: "button", onclick: act(sheet, () => moveTo(entry, start, end, done)) }, [icon("move", 19), entry.date ? "이날만 이동" : "이동"]),
                     el("button", { type: "button", onclick: act(sheet, () => copyTo(entry, start, end, done)) }, [icon("copy", 19), "복사"])
                 ])
@@ -765,7 +771,7 @@ function sayUndo(message, undo) {
 async function moveTo(entry, start, end, done) {
     const message = `${dayLabel(start)}로 옮겼어요`;
     if (!entry.date) {
-        done(true);
+        done();
         patch([{ item: entry.item, values: { start_date: toDateString(start), end_date: toDateString(end) } }], message);
         return;
     }
