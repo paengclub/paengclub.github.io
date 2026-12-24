@@ -3830,7 +3830,8 @@ html.has-sheet {
 }
 
 /* menus sit next to their button on wide screens */
-@media (min-width: 768px) {
+@media (min-width: 1000px) and (min-device-width: 501px) and (min-device-height: 501px),
+    (min-width: 768px) and (orientation: landscape) and (min-device-width: 501px) and (min-device-height: 501px) {
     .sheet-menu::backdrop {
         background: transparent;
     }
@@ -4757,7 +4758,8 @@ html.has-sheet {
 }
 
 /* three columns: people and categories, month, day (features/calendar-side.js) */
-@media (min-width: 768px) {
+@media (min-width: 1000px) and (min-device-width: 501px) and (min-device-height: 501px),
+    (min-width: 768px) and (orientation: landscape) and (min-device-width: 501px) and (min-device-height: 501px) {
     .app-main:has(.cal-shell) {
         padding-top: 20px;
     }
@@ -5531,7 +5533,8 @@ body {
     display: none;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-width: 999px) and (orientation: portrait),
+    (max-device-width: 500px), (max-device-height: 500px) {
     :root {
         --tabbar: calc(56px + env(safe-area-inset-bottom));
     }
@@ -5930,5 +5933,188 @@ body {
     /* outside a sheet the toast must clear the tab bar */
     body > .toast {
         bottom: calc(var(--tabbar) + 14px);
+    }
+}
+
+/* The phone layout on a tablet held upright, a foldable or a window of that size:
+   the month as on wide screens, sheets and lists no wider than is comfortable. */
+@media (min-width: 600px) and (max-width: 767px), (min-width: 768px) and (max-width: 999px) and (orientation: portrait) {
+    .cal-shell,
+    .cal-shell:has(.cal-frame) {
+        --pad: max(24px, calc((100vw - 680px) / 2));
+    }
+
+    .cal-people {
+        padding: 12px 20px 0;
+    }
+
+    .cal-toolbar {
+        padding: 14px 18px 6px;
+    }
+
+    .cal-title {
+        font-size: 28px;
+    }
+
+    .cal-month {
+        padding: 0 10px 6px;
+    }
+
+    .cal-weekdays {
+        font-size: 13px;
+    }
+
+    /* the numbers of drawWeeks() */
+    .cal-week {
+        --chip: 22px;
+        grid-template-rows: 28px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
+    }
+
+    .cal-day {
+        padding-top: 3px;
+        font-size: 14px;
+    }
+
+    .cal-day span {
+        min-width: 24px;
+        height: 24px;
+    }
+
+    .cal-chip,
+    .cal-holiday,
+    .cal-more {
+        font-size: 12px;
+        letter-spacing: 0;
+    }
+
+    .cal-chip,
+    .cal-holiday {
+        margin: 0 2px;
+        padding: 0 5px;
+    }
+
+    .cal-chip {
+        border-radius: 6px;
+        text-overflow: ellipsis;
+    }
+
+    .tab-bar {
+        padding-right: max(4px, calc((100vw - 640px) / 2));
+        padding-left: max(4px, calc((100vw - 640px) / 2));
+    }
+
+    .sheet .sheet-panel {
+        max-width: 520px;
+    }
+
+    .sheet.popup .sheet-panel {
+        width: 400px;
+    }
+
+    .sheet-day .sheet-panel {
+        height: clamp(min(100%, 400px), 58%, 640px);
+    }
+}
+
+/* The wide layout under a finger: a tablet on its side. */
+@media (hover: none) and (min-width: 1000px) and (min-device-width: 501px) and (min-device-height: 501px),
+    (hover: none) and (min-width: 768px) and (orientation: landscape) and (min-device-width: 501px) and (min-device-height: 501px) {
+    .cal-shell:has(.cal-frame) {
+        min-height: 440px;
+    }
+
+    /* chips are too small to hit: taps choose the day, its cards open the entry */
+    .cal-chip[data-chip] {
+        pointer-events: none;
+    }
+
+    .cal-day-add {
+        display: none;
+    }
+
+    .nav-buttons,
+    .install-button,
+    .auth-area .auth-button,
+    .cal-side-row,
+    .cal-add-form .cal-compose-when,
+    .cal-compose-option {
+        min-height: 44px;
+    }
+
+    .cal-side .text-action {
+        min-height: 40px;
+    }
+
+    .cal-add-form .cal-compose-when,
+    .cal-compose-option {
+        font-size: 13px;
+    }
+
+    .cal-add-form .cal-send,
+    .cal-add-form .cal-compose-tools .icon-button {
+        width: 44px;
+        height: 44px;
+    }
+
+    /* iPads zoom into smaller fields */
+    .cal-shell .form-control,
+    .cal-add-form .cal-compose-memo,
+    .cal-add-form .cal-compose-tags,
+    .cal-add-form .cal-compose-check input {
+        font-size: 16px;
+    }
+
+    /* the form stays above the keyboard; the month keeps its place */
+    .keyboard .cal-panel {
+        padding-bottom: calc(max(var(--keyboard, 0px) - var(--cal-bottom), 0px) + 12px);
+    }
+
+    .keyboard .cal-panel .cal-add-form {
+        flex-shrink: 1;
+        min-height: 0;
+        max-height: none;
+    }
+
+    .keyboard .cal-add-form > * {
+        flex-shrink: 0;
+    }
+
+    /* the form names the day itself */
+    .keyboard .cal-panel:has(.cal-add-form:focus-within) > :is(.cal-panel-head, .cal-cards) {
+        display: none;
+    }
+}
+
+/* Phones are upright only (see keepUpright in lib/device.js). The width keeps a
+   small phone with an open keyboard out of this. */
+.turn-cover {
+    display: none;
+}
+
+@media (orientation: landscape) and (min-width: 560px) and (max-device-width: 500px),
+    (orientation: landscape) and (min-width: 560px) and (max-device-height: 500px) {
+    .turn-cover {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        color: var(--app-text-soft);
+        background: #ffffff;
+        font-size: 16px;
+        font-weight: 600;
+    }
+
+    /* open dialogs are painted over everything */
+    dialog,
+    dialog::backdrop {
+        opacity: 0;
+    }
+
+    dialog {
+        pointer-events: none;
     }
 }

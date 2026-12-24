@@ -19,9 +19,10 @@ import { EASE, calm, remember } from "/lib/motion.js";
 import { VERSION } from "/lib/version.js";
 import { chipGestures, dayRange, gestureActive, rowGestures, swipePages } from "/lib/gestures.js";
 import {
-    closeAllSheets, closeButton, confirmSheet, hideToast, isPhone, keepFocus, onPhoneChange, openMenu, openSheet,
+    closeAllSheets, closeButton, confirmSheet, hideToast, keepFocus, openMenu, openSheet,
     redrawSheets, segmented, sheetOpen, toast
 } from "/lib/sheet.js";
+import { ROOMY, WIDE, isPhone, onPhoneChange } from "/lib/device.js";
 import {
     WEEKDAYS, clock, dayLabel, expand, fitWeek, inkOn, inOrder, makeDay, packWeek, partsOf, plainEntry, relativeLabel,
     shiftMonth, spokenTime, toDateString, toDay, today, weeksOf
@@ -37,7 +38,6 @@ import {
 } from "/features/calendar-forms.js";
 
 const REFRESH_AFTER_MS = 5000;
-const WIDE = window.matchMedia("(min-width: 1200px)"); // room for the left column
 
 let shell = null;
 let view = "month"; // phones only; wide screens always show the month
@@ -548,7 +548,7 @@ function drawWeeks(shown) {
         .filter((entry) => !isMine() || categoryOf(entry.item).is_visible !== false);
     // The month never scrolls: every week is equally high and shows what fits. The
     // numbers are those of .cal-week in style.css: the date, then line by line.
-    const [date, line] = isPhone() ? [24, 21] : [33, 25];
+    const [date, line] = isPhone() && !ROOMY.matches ? [24, 21] : [33, 25];
     const lines = Math.max(Math.floor((gridHeight / weeks.length - date) / line), 1);
     return el("div", { class: "cal-weeks" }, weeks.map((week) => drawWeek(week, entries, shown, lines)));
 }
@@ -1181,6 +1181,7 @@ export function renderCalendar(next = "month") {
         });
         document.addEventListener("keydown", onKey);
         WIDE.addEventListener("change", draw);
+        ROOMY.addEventListener("change", draw);
         document.addEventListener("visibilitychange", refreshOnReturn);
         window.addEventListener("focus", refreshOnReturn);
         window.addEventListener("resize", onResize);
@@ -1190,6 +1191,7 @@ export function renderCalendar(next = "month") {
             stopPhone();
             document.removeEventListener("keydown", onKey);
             WIDE.removeEventListener("change", draw);
+            ROOMY.removeEventListener("change", draw);
             document.removeEventListener("visibilitychange", refreshOnReturn);
             window.removeEventListener("focus", refreshOnReturn);
             window.removeEventListener("resize", onResize);

@@ -12,7 +12,7 @@ import {cleanupWiki, renderWiki} from "/features/wiki.js";
 import {cleanupCalendar, renderCalendar} from "/features/calendar.js";
 import {initInstallGuide} from "/features/install.js";
 import {initUpdates} from "/features/update.js";
-import {isPhone, onPhoneChange} from "/lib/sheet.js";
+import {isPhone, keepUpright, onPhoneChange} from "/lib/device.js";
 
 document.body.onload = init;
 // Landing page: 3 (디데이) for guests, 11 (캘린더) once signed in — see init().
@@ -97,6 +97,7 @@ async function init() {
     myRenderFunction();
     initInstallGuide();
     initUpdates();
+    keepUpright();
 }
 
 function myRenderFunction() {

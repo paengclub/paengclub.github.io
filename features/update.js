@@ -4,8 +4,9 @@
 // comes back, and loads the new files: at once when nobody is in the middle of
 // something, otherwise on request.
 // Exports initUpdates, openVersion, updateWaiting, onUpdateFound.
+import { IOS, IPAD, STANDALONE } from "/lib/device.js";
 import { el } from "/lib/dom.js";
-import { closeButton, isPhone, openSheet, sheetHead, sheetOpen, toast } from "/lib/sheet.js";
+import { closeButton, openSheet, sheetHead, sheetOpen, toast } from "/lib/sheet.js";
 import { RELEASES, SHELL, VERSION, newer } from "/lib/version.js";
 
 const TRIED = "updated-to"; // the version this tab last reloaded for
@@ -14,9 +15,6 @@ const SHELL_TOLD = "app-shell-told";
 const SOON_MS = 1500;
 const AGAIN_MS = 60 * 1000;
 const WHILE_OPEN_MS = 15 * 60 * 1000;
-
-const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-const iPhone = /iPhone|iPod|iPad/.test(navigator.userAgent);
 
 let latest = VERSION;
 let checkedAt = 0;
@@ -111,7 +109,7 @@ export function openVersion() {
 // --- what only adding to the home screen again can change (iPhone) ---
 
 function oldShell() {
-    return standalone && iPhone && Number(localStorage.getItem(SHELL_KEY) || 1) < SHELL.number;
+    return STANDALONE && IOS && Number(localStorage.getItem(SHELL_KEY) || 1) < SHELL.number;
 }
 
 function openShellGuide() {
@@ -126,7 +124,7 @@ function openShellGuide() {
         draw: (body, sheet) => body.replaceChildren(
             sheetHead(SHELL.required ? "다시 추가해 주세요" : "새 아이콘으로 바꾸기", { right: closeButton(sheet) }),
             el("div", { class: "guide", "data-scroll": "" }, [
-                el("p", { class: "guide-lead", text: `${SHELL.reason} 아이폰은 홈 화면에 다시 추가해야 바뀌어요. ${SHELL.required ? "" : "그대로 써도 기능은 똑같아요."}` }),
+                el("p", { class: "guide-lead", text: `${SHELL.reason} ${IPAD ? "아이패드는" : "아이폰은"} 홈 화면에 다시 추가해야 바뀌어요. ${SHELL.required ? "" : "그대로 써도 기능은 똑같아요."}` }),
                 el("ol", { class: "guide-list" }, [
                     step(1, "지금 앱을 홈 화면에서 삭제", "아이콘을 꾹 누르고 '앱 제거'. 일정은 서버에 있어서 지워지지 않아요."),
                     step(2, "Safari에서 열기", location.host),
@@ -140,7 +138,7 @@ function openShellGuide() {
 
 export function initUpdates() {
     const added = Number(new URLSearchParams(location.search).get("app")); // from start_url
-    if (standalone && added) localStorage.setItem(SHELL_KEY, added);
+    if (STANDALONE && added) localStorage.setItem(SHELL_KEY, added);
 
     if (sessionStorage.getItem(TRIED) === VERSION) {
         sessionStorage.removeItem(TRIED);
@@ -149,7 +147,7 @@ export function initUpdates() {
     setTimeout(() => checkAndUpdate(true), SOON_MS);
     setTimeout(() => {
         const told = Number(localStorage.getItem(SHELL_TOLD) || 0) >= SHELL.number;
-        if (oldShell() && isPhone() && !sheetOpen() && (SHELL.required || !told)) openShellGuide();
+        if (oldShell() && !sheetOpen() && (SHELL.required || !told)) openShellGuide();
     }, SOON_MS * 2);
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible" && Date.now() - checkedAt > AGAIN_MS) checkAndUpdate(true);

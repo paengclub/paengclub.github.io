@@ -37,6 +37,7 @@ codebase without reading every file.
   holidays.js    Korean public holidays 2026–2031 incl. substitutes (add a year = 3 lunar dates)
   calendar-core.js  pure calendar logic: dates, repeats, order, lanes, time/#tag parsing
   version.js     the version and release notes; SHELL = what needs re-adding on iPhones
+  device.js      which layout the window gets, and what kind of device it is
   sheet.js       bottom sheets / dialogs / menus / confirms / toasts (one component)
   motion.js      animates between two drawings of a page (data-scene/-move/-watch)
   gestures.js    touch: month paging that follows the finger, swipe-to-reveal, hold-to-reorder;
@@ -55,7 +56,7 @@ codebase without reading every file.
   calendar-side.js  the left column on wide screens: people, categories, lists
   calendar-more.js  전체, the last phone tab: other pages, settings, account
   update.js      version check, self-update, 버전 정보
-  install.js     phone guide: add to home screen + how to use the calendar
+  install.js     phone and tablet guide: add to home screen + how to use the calendar
 /tests           `node --test` from the repo root (pure logic only, no dependencies)
 manifest.webmanifest  makes the site installable as an app (icons in /images)
 /migrations      applied SQL, one file per change (record only; run via Supabase)
@@ -278,7 +279,7 @@ Modelled on the Planit app's functions and layout (none of its artwork).
 - **The month never scrolls**: weeks are equally high and `fitWeek()` hides what
   doesn't fit behind `+n`.
 - **Wide screens**: from 1200px three columns (`calendar-side.js`, month, day
-  panel); from 768px people are a strip and the rest is behind •••. The right
+  panel); below that people are a strip and the rest is behind •••. The right
   panel shows the day or one of the lists (`panel`), never a sheet. The form at
   its bottom is `panelComposer()`; new entries never open a dialog there. A chip opens its entry and can be dragged to another day
   (`chipGestures`; not single dates of a repeat). Keys: T, N, /, ← →, Esc.
@@ -289,8 +290,18 @@ Modelled on the Planit app's functions and layout (none of its artwork).
 
 ## Phones and the installed app
 
-- **Below 768px** (the breakpoint in `lib/sheet.js` and the last block of
-  `style.css`) the site is mostly 캘린더: `.tab-bar` at the bottom holds its five
+- **Two layouts, chosen by the shape of the window** (`lib/device.js`; `style.css`
+  repeats the same media conditions, so change both). *Phone layout*: up to 767px
+  wide, or up to 999px when upright: tablets held upright, foldables, split view.
+  From 600px it gets larger chips and narrower sheets. *Wide layout*: the rest,
+  so tablets on their side and the largest ones upright. Under `hover: none` it
+  has bigger targets, a tap on a chip chooses the day, and the form moves above
+  the keyboard.
+- **Phones are upright only**: `keepUpright()` locks installed Android apps, and
+  `.turn-cover` hides the page on a phone on its side. The layout underneath stays
+  the phone one, so nothing typed is lost. Don't set `orientation` in the
+  manifest: that would lock tablets too.
+- **In the phone layout** the site is mostly 캘린더: `.tab-bar` at the bottom holds its five
   views, and every other page is reached through 전체, which reads the list from
   the wide navigation. In those views the header is hidden and nothing scrolls but
   the lists; the other pages keep the header. Someone else's calendar opens
@@ -301,7 +312,7 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   still use the older 720px block for their own layout.
 - Installable through `manifest.webmanifest` plus the `apple-*` tags in
   `index.html`. There is no service worker, so it needs a connection.
-- `features/install.js` shows the install steps once per phone browser
+- `features/install.js` shows the install steps once per phone or tablet browser
   (`localStorage` `guide-install`) and the usage tips once in the installed app
   (`guide-usage`). The steps depend on the user agent: iOS, Samsung Internet,
   other Android (one tap when `beforeinstallprompt` fired), or an in-app browser

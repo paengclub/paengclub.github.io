@@ -1,17 +1,17 @@
-// features/install.js — the phone guide: how to put the site on the home screen,
-// and how to use it. Opens once by itself on the first visit from a phone
+// features/install.js — the guide for phones and tablets: how to put the site on the home screen,
+// and how to use it. Opens once by itself on the first visit from their
 // browser; later from the 앱 설치 button in the header or the 전체 tab.
 // Exports initInstallGuide, canInstall, openInstall, openUsage.
 import { getCurrentSession } from "/features/auth.js";
+import { HANDHELD, IOS, IPAD, STANDALONE } from "/lib/device.js";
 import { el, svg } from "/lib/dom.js";
-import { closeButton, isPhone, onPhoneChange, openSheet, sheetHead, sheetOpen } from "/lib/sheet.js";
+import { closeButton, openSheet, sheetHead, sheetOpen } from "/lib/sheet.js";
 
 const INSTALL_SEEN = "guide-install";
 const USAGE_SEEN = "guide-usage";
 const FIRST_LOOK_MS = 900; // let people see the page before the guide covers it
 
 const agent = navigator.userAgent;
-const IOS = /iPhone|iPod/.test(agent);
 const KAKAO = /KAKAOTALK/i.test(agent);
 // apps that show links in their own browser: no install there, and Google
 // refuses to sign in
@@ -21,7 +21,7 @@ const SAMSUNG = /SamsungBrowser/.test(agent);
 
 let installPrompt = null; // Android's own install dialog, once the browser offers it
 let guide = null; // the open sheet
-let installed = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let installed = STANDALONE;
 
 const ICONS = {
     share: ["M12 15V4M8 7.5L12 3.5l4 4", "M7.5 10.5H6v9.5h12v-9.5h-1.5"],
@@ -56,14 +56,14 @@ function installSteps() {
     }
     if (IOS) {
         return [
-            line("share", "공유 버튼 누르기", SAFARI ? "화면 아래에 있어요. 안 보이면 ••• 버튼 안에 있어요." : "주소창 옆이나 메뉴 안에 있어요."),
+            line("share", "공유 버튼 누르기", IPAD ? "화면 오른쪽 위에 있어요." : SAFARI ? "화면 아래에 있어요. 안 보이면 ••• 버튼 안에 있어요." : "주소창 옆이나 메뉴 안에 있어요."),
             line("add", "'홈 화면에 추가' 선택", "목록을 아래로 내리거나 '더 보기'를 누르면 나와요."),
             line("home", "'추가' 누르기", "설치한 앱에서는 처음에 한 번 다시 로그인해 주세요.")
         ];
     }
     if (installPrompt) return [line("home", "아래 버튼 한 번이면 끝", "홈 화면에 PaengClub 아이콘이 생겨요.")];
     return [
-        line(SAMSUNG ? "menu" : "dots", "브라우저 메뉴 열기", SAMSUNG ? "화면 아래 오른쪽에 있어요." : "화면 위 오른쪽에 있어요."),
+        line(SAMSUNG ? "menu" : "dots", "브라우저 메뉴 열기", SAMSUNG ? "화면 아래나 위의 오른쪽에 있어요." : "화면 위 오른쪽에 있어요."),
         line("add", SAMSUNG ? "'현재 페이지 추가' → '홈 화면'" : "'홈 화면에 추가' 선택", SAMSUNG ? "" : "안 보이면 'Chrome에서 열기'를 먼저 눌러 주세요."),
         line("home", SAMSUNG ? "'추가' 누르기" : "'설치' 누르기", "홈 화면에 PaengClub 아이콘이 생겨요.")
     ];
@@ -131,9 +131,8 @@ export function openUsage() {
     openGuide(drawUsage, "캘린더 사용법");
 }
 
-// a narrow desktop window is not a phone
 export function canInstall() {
-    return !installed && isPhone() && navigator.maxTouchPoints > 0;
+    return !installed && HANDHELD;
 }
 
 function showButton() {
@@ -142,7 +141,7 @@ function showButton() {
 
 // The event may come before or after the app has started, so listen right away.
 window.addEventListener("beforeinstallprompt", (event) => {
-    if (!isPhone()) return; // computers keep the browser's own offer
+    if (!HANDHELD) return; // computers keep the browser's own offer
     event.preventDefault();
     installPrompt = event;
     guide?.redraw();
@@ -155,10 +154,9 @@ window.addEventListener("appinstalled", () => {
 
 export function initInstallGuide() {
     document.getElementById("installButton").addEventListener("click", openInstall);
-    onPhoneChange(showButton);
     showButton();
     setTimeout(() => {
-        if (sheetOpen() || !isPhone()) return; // already busy: next visit
+        if (sheetOpen() || !HANDHELD) return; // already busy: next visit
         if (canInstall() && !localStorage.getItem(INSTALL_SEEN)) openInstall();
         // the installed app on an iPhone starts with its own empty storage
         else if (installed && !localStorage.getItem(USAGE_SEEN)) openUsage();
