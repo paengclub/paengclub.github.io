@@ -7052,3 +7052,89 @@ body {
         display: none;
     }
 }
+
+/* an entry in the hand is over the month: the dialog it came from steps aside */
+.sheet.carrying .sheet-panel {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.sheet.carrying::backdrop {
+    background: transparent;
+    transition: background 0.15s ease;
+}
+
+/* what to do with it, beside the day it was put down on */
+.sheet.sheet-tip::backdrop {
+    background: transparent;
+}
+
+.sheet.popup.sheet-tip .sheet-panel {
+    position: absolute;
+    top: var(--at-top);
+    left: var(--at-left);
+    width: max-content;
+    max-width: none;
+    height: auto;
+    border-radius: 16px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+}
+
+.sheet-tip .sheet-panel::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--tip) - 6px);
+    left: -5px;
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    background: inherit;
+    rotate: 45deg;
+}
+
+.sheet-tip .sheet-panel.left::before {
+    right: -5px;
+    left: auto;
+}
+
+.sheet.sheet-tip .sheet-body {
+    gap: 4px;
+    padding: 9px 8px 8px;
+    overflow: visible;
+}
+
+.sheet-tip p {
+    margin: 0;
+    color: var(--cal-sub);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.sheet-tip .sheet-body > div {
+    display: flex;
+    gap: 4px;
+}
+
+.sheet-tip .sheet-body button {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 10px;
+    color: var(--cal-text);
+    background: var(--cal-field);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+@media (hover: hover) {
+    .sheet-tip .sheet-body button:hover {
+        background: var(--app-line);
+    }
+}

@@ -17,6 +17,7 @@ import { drawMore } from "/features/calendar-more.js";
 import { drawSide } from "/features/calendar-side.js";
 import { el } from "/lib/dom.js";
 import { holidaysOn } from "/lib/holidays.js";
+import { onCarry } from "/lib/carry.js";
 import { EASE, calm, remember } from "/lib/motion.js";
 import { VERSION } from "/lib/version.js";
 import { chipGestures, closeRows, dayRange, gestureActive, rowGestures, swipePages } from "/lib/gestures.js";
@@ -27,13 +28,13 @@ import {
 import { catchGhosts, drawGhosts } from "/lib/ghosts.js";
 import { ROOMY, WIDE, isPhone, onPhoneChange } from "/lib/device.js";
 import {
-    WEEKDAYS, clock, dayLabel, expand, fitWeek, inkOn, inOrder, makeDay, packWeek, partsOf, relativeLabel,
+    WEEKDAYS, clock, dayLabel, expand, fitWeek, inkOn, inOrder, makeDay, packWeek, partsOf, plainEntry, relativeLabel,
     shiftMonth, spokenTime, toDateString, toDay, today, weeksOf
 } from "/lib/calendar-core.js";
 import {
-    calendarOf, canOpen, categoriesOf, categoryOf, createCalendar, displayName, endFollow, followChanges, itemsOf, loadBase,
+    addItems, calendarOf, canOpen, categoriesOf, categoryOf, createCalendar, displayName, endFollow, followChanges, itemsOf, loadBase,
     loadOwner, markFresh, myFollow, myId, onStoreChange, overdueEntries, overridesOf, patchItems, pendingRequests,
-    personColor, requestFollow, saveCalendar, saveCategory, saveOrder, setDone, somedayOf, store, useCurrentUser
+    personColor, removeItem, requestFollow, saveCalendar, saveCategory, saveOccurrence, saveOrder, setDone, somedayOf, store, useCurrentUser
 } from "/features/calendar-data.js";
 import {
     VISIBILITY, avatar, deleteEntry, editEntry, failed, followLists, icon, openCategories, openDetail, openFilter, openFollows,
@@ -626,9 +627,8 @@ function drawWeek(week, entries, shown, lines) {
         ...fitted.shown.map(({ entry, from, to, lane }) => {
             const minute = entry.item.start_minute ?? null;
             const muted = [from, to].every((column) => outside(week + column));
-            const movable = !phone && entry.item.user_id === myId() && !entry.date; // one date of a repeat has no place of its own
             return el("span", {
-                "data-chip": phone ? null : entry.key, "data-from": movable ? entry.start : null, "data-to": movable ? entry.end : null,
+                "data-chip": phone ? null : entry.key, "data-carry": entry.item.user_id === myId() ? entry.key : null,
                 title: phone ? null : `${minute === null ? "" : `${clock(minute)} `}${entry.title}`,
                 class: `cal-chip${muted ? " outside" : ""}`, "aria-hidden": "true", "data-move": `${entry.key}-${week}`,
                 style: `grid-column:${from + 1} / ${to + 2};grid-row:${lane + 2};${tint(entry)}`,
@@ -703,15 +703,102 @@ function drawMonth() {
             onOpen: (key, day) => {
                 const entry = find(key);
                 if (entry) openChip(entry, day);
-            },
-            onMove: (key, by) => {
-                const { item, start, end } = find(key);
-                patch([{ item, values: { start_date: toDateString(start + by), end_date: toDateString(end + by) } }], `${dayLabel(start + by)}로 옮겼어요`);
             }
         });
     }
     if (isMine()) dayRange(grid, { onPick: addOn, onHold: addTo });
     return node;
+}
+
+// --- an entry taken to another day (lib/carry.js) ---
+
+onCarry({
+    find(key) {
+        const [id, date] = key.split("@");
+        const item = itemsOf(myId()).find((row) => row.id === id);
+        if (!item) return null;
+        const entry = date ? expand([item], overridesOf(myId()), toDay(date), toDay(date))[0] : plainEntry(item);
+        return entry && {
+            from: entry.start, to: entry.end, ghost: el("span", { class: "cal-chip", "aria-hidden": "true", style: tint(entry), text: entry.title }), entry
+        };
+    },
+    // Put down on a day: asks beside it what that means.
+    drop({ key, cell, start, back, done }) {
+        const { entry } = this.find(key);
+        daySheet?.close();
+        let chosen = false;
+        const act = (sheet, run) => () => {
+            chosen = true;
+            sheet.close();
+            run();
+        };
+        const end = entry.end === null ? start : start + entry.end - entry.start;
+        openSheet({
+            label: "이동 또는 복사",
+            className: "sheet-tip",
+            popup: true,
+            beside: cell,
+            onclose: () => { if (!chosen) back(); },
+            draw: (body, sheet) => body.replaceChildren(
+                el("p", { text: end > start ? `${dayLabel(start)} – ${dayLabel(end)}` : dayLabel(start) }),
+                el("div", {}, [
+                    el("button", { type: "button", onclick: act(sheet, () => moveTo(entry, start, end, done)) }, [icon("move", 19), entry.date ? "이날만 이동" : "이동"]),
+                    el("button", { type: "button", onclick: act(sheet, () => copyTo(entry, start, end, done)) }, [icon("copy", 19), "복사"])
+                ])
+            )
+        });
+    }
+});
+
+// A new entry like this one, on its own: without the repeat it may come from.
+function likeness({ item, title, memo }, start, end) {
+    return {
+        title, memo, tags: item.tags, category_id: item.category_id, visibility: item.visibility, checklist: item.checklist || [],
+        start_date: toDateString(start), end_date: toDateString(end), start_minute: item.start_minute, end_minute: item.end_minute
+    };
+}
+
+function sayUndo(message, undo) {
+    toast(message, { action: "실행 취소", run: () => undo().catch(failed) });
+}
+
+async function moveTo(entry, start, end, done) {
+    const message = `${dayLabel(start)}로 옮겼어요`;
+    if (!entry.date) {
+        done(true);
+        patch([{ item: entry.item, values: { start_date: toDateString(start), end_date: toDateString(end) } }], message);
+        return;
+    }
+    // one date of a repeat: it leaves the row and becomes an entry of its own
+    try {
+        const [saved] = await addItems([{ ...likeness(entry, start, end), is_done: entry.done }]);
+        try {
+            await saveOccurrence(entry, { is_deleted: true });
+        } catch (error) {
+            await removeItem(saved);
+            throw error;
+        }
+        sayUndo(message, async () => {
+            await saveOccurrence(entry, { is_deleted: false });
+            await removeItem(saved);
+        });
+    } catch (error) {
+        failed(error);
+    } finally {
+        done();
+    }
+}
+
+async function copyTo(entry, start, end, done) {
+    try {
+        const copy = likeness(entry, start, end);
+        const [saved] = await addItems([{ ...copy, checklist: copy.checklist.map((row) => ({ ...row, id: crypto.randomUUID(), done: false })) }]);
+        sayUndo(`${dayLabel(start)}에 복사했어요`, () => removeItem(saved));
+    } catch (error) {
+        failed(error);
+    } finally {
+        done();
+    }
 }
 
 // --- entries as cards ---
@@ -730,15 +817,17 @@ function subline(entry) {
 }
 
 // Tapping the body opens the entry; only the circle changes "done".
-// open: replaces what a tap does. move: see openComposer.
-function card(entry, { sortable = false, open = null, move = null } = {}) {
+// open: replaces what a tap does. move: see openComposer. day: the one it is shown
+// on, by which it is taken to another.
+function card(entry, { sortable = false, open = null, move = null, day = entry.start } = {}) {
     const { item } = entry;
     const mine = item.user_id === myId();
     const checks = item.checklist || [];
     // a repeating item has one state per date, so without a date there is none
     const checkable = mine && (entry.date || !item.repeat_type);
     return el("div", {
-        class: "cal-card", style: tint(entry), "data-move": entry.key, "data-sort": sortable ? entry.key : null, "data-swipe": mine ? "" : null
+        class: "cal-card", style: tint(entry), "data-move": entry.key, "data-sort": sortable ? entry.key : null, "data-swipe": mine ? "" : null,
+        "data-carry": mine && (entry.date || !item.repeat_type) ? entry.key : null, "data-grab": day
     }, [
         mine ? el("button", {
             type: "button", class: "cal-card-behind", "data-behind": "", tabindex: "-1", "aria-hidden": "true", title: "삭제", onclick: async () => {
@@ -838,7 +927,7 @@ function drawPanel(closer = null) {
     };
     const list = el("div", { class: "cal-cards", "data-scroll": "", "data-keep": `day-${day}`, "data-scene": `day-${day}`, "data-scene-in": "" }, entries.map((entry) => {
         const sortable = isMine() && movable(entry);
-        return card(entry, { sortable, move: sortable ? move(entry) : null });
+        return card(entry, { sortable, day, move: sortable ? move(entry) : null });
     }));
     if (entries.length === 0 && !waiting() && (!isMine() || !isPhone())) list.append(el("p", { class: "empty-line", text: "일정이 없어요" }));
     rowGestures(list, (keys) => saveKeys(day, keys));

@@ -46,6 +46,7 @@ codebase without reading every file.
   sheet.js       bottom sheets / dialogs / menus / confirms / toasts (one component)
   ghosts.js      the grey bars in a month that is still loading
   motion.js      animates between two drawings of a page (data-scene/-move/-watch)
+  carry.js       an entry in the hand: over the month's days, put down on one
   gestures.js    touch: month paging that follows the finger, swipe-to-reveal, hold-to-reorder;
                  dayRange (drag across days, mouse too)
 /features        one module per tab; each renders into #screen and cleans up
@@ -283,7 +284,12 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   `data-keep` keys so focus and scroll positions survive that.
 - The month grid: day cells are full-height buttons; chips are laid over them in
   lanes with `pointer-events: none`. The month scrolls when a week overflows.
-- **Dragging across days** (own calendar only) opens the composer with that range.
+- **Taking an entry to another day** (`carry.js`): from the month (mouse: drag the
+  chip; finger: hold it) or a card out of the day panel or popup. Beside the day it is
+  put down on a small dialog (`.sheet-tip`) asks 이동 or 복사; nothing changes before
+  that. One date of a repeat becomes an entry of its own. What it does is in
+  `calendar.js` (`onCarry`).
+- **Dragging across days** (own calendar only, not starting on an entry with a finger) opens the composer with that range.
   A mouse starts at once; a finger holds 220ms first, because a quick swipe turns
   the month; holding still for 600ms (or lifting on the same day) starts an entry
   there. `draw()` waits while `gestureActive()`.
@@ -328,8 +334,7 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   panel); below that people are a strip and the rest is behind •••. 모아보기 takes the
   place of the month (`stage`). The right
   panel shows the day or one of the lists (`panel`), never a sheet. The form at
-  its bottom is `panelComposer()`; new entries never open a dialog there. A click on a chip shows that day, or opens the entry (`localStorage` `chip-click`); it can be dragged to another day
-  (`chipGestures`; not single dates of a repeat). Keys: T, N, /, ← →, Esc.
+  its bottom is `panelComposer()`; new entries never open a dialog there. A click on a chip shows that day, or opens the entry (`localStorage` `chip-click`); it can be dragged to another day. Keys: T, N, /, ← →, Esc.
 - Choosing the chosen day again starts a new entry (on wide screens: moves to
   the form). Order is always by hand
   (after ranges and timed entries); there are no other sort modes.
