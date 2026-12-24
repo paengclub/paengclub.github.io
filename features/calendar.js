@@ -1,16 +1,18 @@
 // features/calendar.js — 캘린더, a Planit-style calendar and to-do list. This file
-// is the page. On wide screens: people strip, month grid, day panel, and lists in
-// sheets behind the ••• menu. On phones each of those is a view of its own, one
-// per tab of the bottom bar: month, todo, browse, friends, more (see VIEWS in
-// app.js).
+// is the page. On wide screens: people, the month grid (or 모아보기 in its place)
+// and the day panel, which also holds the lists. On phones each of those is a view
+// of its own, one per tab of the bottom bar: month, todo, browse, friends, more
+// (see VIEWS in app.js).
 //   lib/calendar-core.js        dates, repeats, order, lane packing (tested)
 //   lib/motion.js               what the data-scene/-move/-watch attributes do
 //   features/calendar-data.js   loading and saving, who may open what
 //   features/calendar-forms.js  composer, date sheet, category/sharing sheets
+//   features/calendar-browse.js 모아보기, in place of the month or as a view
 // Exports renderCalendar, cleanupCalendar.
 import { openPage } from "/app.js";
 import { sessionReady, signInWithGoogle } from "/features/auth.js";
 import { onUpdateFound, openVersion, updateWaiting } from "/features/update.js";
+import { browseBack, browseBody, browseHead, focusSearch, newBrowse } from "/features/calendar-browse.js";
 import { drawMore } from "/features/calendar-more.js";
 import { drawSide } from "/features/calendar-side.js";
 import { el } from "/lib/dom.js";
@@ -25,11 +27,11 @@ import {
 import { catchGhosts, drawGhosts } from "/lib/ghosts.js";
 import { ROOMY, WIDE, isPhone, onPhoneChange } from "/lib/device.js";
 import {
-    WEEKDAYS, clock, dayLabel, expand, fitWeek, inkOn, inOrder, makeDay, packWeek, partsOf, plainEntry, relativeLabel,
+    WEEKDAYS, clock, dayLabel, expand, fitWeek, inkOn, inOrder, makeDay, packWeek, partsOf, relativeLabel,
     shiftMonth, spokenTime, toDateString, toDay, today, weeksOf
 } from "/lib/calendar-core.js";
 import {
-    NO_CATEGORY, calendarOf, canOpen, categoriesOf, categoryOf, createCalendar, displayName, endFollow, followChanges, itemsOf, loadBase,
+    calendarOf, canOpen, categoriesOf, categoryOf, createCalendar, displayName, endFollow, followChanges, itemsOf, loadBase,
     loadOwner, markFresh, myFollow, myId, onStoreChange, overdueEntries, overridesOf, patchItems, pendingRequests,
     personColor, requestFollow, saveCalendar, saveCategory, saveOrder, setDone, somedayOf, store, useCurrentUser
 } from "/features/calendar-data.js";
@@ -50,17 +52,18 @@ let ownerId = null; // whose calendar is open
 let together = null; // Set of user ids while 함께 보기 is on, else null
 // Phones: someone else's calendar opens inside the 친구 tab, and every other tab
 // stays mine. visit is what is open there; own is where I was in my calendar.
-let visit = null; // { ownerId, together, month, selected, shown }
-let own = { month: null, selected: null };
+let visit = null; // { ownerId, together, month, selected, browse, page, shown }
+let own = { month: null, selected: null, browse: newBrowse() };
+let shelfOf = null; // whose 모아보기 is open in that tab; null = mine
 let month = null; // { year, month: 0-11 }
 let selected = null; // the chosen day; null = today, not highlighted
 let focusDay = null; // where the arrow keys are in the grid
 let slide = 0; // direction of the month change being drawn
-const NO_FILTER = { query: "", status: "all", categoryId: undefined, tag: null };
-let browse = NO_FILTER; // 모아보기
+let browse = own.browse; // where 모아보기 is
+let stage = "month"; // wide screens: what is in the middle, or "browse"
 let todoTab = "late"; // or "someday"
 let gridHeight = 0; // of the month, which decides how much fits
-let panel = "day"; // what the right panel shows: also "late", "someday" or "browse"
+let panel = "day"; // what the right panel shows: also "late" or "someday"
 let composer = null; // the form at the bottom of the right panel
 let daySheet = null;
 let loadError = false;
@@ -68,7 +71,7 @@ let loadedAt = 0;
 let stopListening = null;
 let stopFollowing = null;
 let following = null; // whose changes
-const lingering = new Map(); // item id -> its timer
+const lingering = new Map(); // entry key -> its timer
 
 function isMine() {
     return !together && Boolean(ownerId) && ownerId === myId();
@@ -127,9 +130,15 @@ function writeUrl(on = true) {
 
 // --- loading ---
 
+// Phones, outside of a visit: everything is mine, but 모아보기 can be a friend's.
+function homeOwner() {
+    if (shelfOf && !canOpen(shelfOf) && store.people.length) shelfOf = null;
+    return view === "browse" && shelfOf || myId();
+}
+
 function resolveOwner() {
     if (isPhone()) {
-        if (!visit?.shown) ownerId = myId();
+        if (!visit?.shown) ownerId = homeOwner();
         return;
     }
     if (ownerId && (ownerId === myId() || calendarOf(ownerId)?.is_active)) return;
@@ -210,7 +219,8 @@ function chipOpensEntry() {
 
 function openChip(entry, day) {
     if (chipOpensEntry() || day === null) {
-        (entry.item.user_id === myId() ? editEntry : openDetail)(entry);
+        if (entry.item.user_id === myId()) editEntry(entry);
+        else showDetail(entry);
         return;
     }
     if (day !== selected || panel !== "day") selectDay(day);
@@ -267,7 +277,7 @@ function openPerson(id) {
     ownerId = id;
     together = null;
     panel = "day";
-    browse = NO_FILTER;
+    browse = newBrowse();
     draw();
     reload();
 }
@@ -278,21 +288,22 @@ function everyone() {
 
 // Phones: swaps what is on screen when the view changes (see visit and own).
 function turnTo(next) {
-    if (visit?.shown) Object.assign(visit, { ownerId, together, month, selected, shown: false });
-    else own = { month, selected };
+    if (visit?.shown) Object.assign(visit, { ownerId, together, month, selected, browse, shown: false });
+    else own = { month, selected, browse };
     view = next;
     if (next === "friends" && visit) {
-        ({ ownerId, together, month, selected } = visit);
+        ({ ownerId, together, month, selected, browse } = visit);
         visit.shown = true;
     } else {
-        ({ month, selected } = own);
-        ownerId = myId();
+        ({ month, selected, browse } = own);
+        ownerId = homeOwner();
         together = null;
     }
 }
 
-function startVisit(id, all = null) {
-    visit = { ownerId: id, together: all, month: partsOf(today()), selected: null, shown: false };
+// opened: starts in 모아보기 instead of the month.
+function startVisit(id, all = null, opened = null) {
+    visit = { ownerId: id, together: all, month: partsOf(today()), selected: null, browse: opened || newBrowse(), page: opened ? "browse" : "month", shown: false };
     turnTo("friends");
     draw();
     enterFrom(28);
@@ -312,6 +323,7 @@ function enterFrom(x) {
 function toggleTogether() {
     together = together ? null : everyone();
     panel = "day";
+    browse = newBrowse();
     draw();
     reload();
 }
@@ -372,8 +384,31 @@ function visitHead() {
         draw();
         enterFrom(-28);
     } }, [icon("back", 22)]);
-    if (together) return el("div", { class: "cal-owner" }, [back, drawPeople()]);
-    return el("div", { class: "cal-owner" }, [back, avatar(ownerId), el("strong", { text: displayName(ownerId) }), followButton()]);
+    const head = together ? el("div", { class: "cal-owner" }, [back, drawPeople()])
+        : el("div", { class: "cal-owner" }, [back, avatar(ownerId), el("strong", { text: displayName(ownerId) }), followButton()]);
+    const pages = segmented([["month", "캘린더"], ["browse", together ? "검색" : "모아보기"]], visit.page, (page) => {
+        visit.page = page;
+        draw();
+    }, "친구 화면");
+    return [head, pages];
+}
+
+// Phones: whose 모아보기, at the top of that tab.
+function shelfPeople() {
+    const me = myId();
+    const people = [me, ...otherPeople()].filter((id) => id && canOpen(id));
+    if (people.length < 2) return null;
+    return el("div", { class: "cal-people", "data-keep": "shelf-people" }, people.map((id) => el("button", {
+        type: "button", class: `cal-person${id === ownerId ? " active" : ""}`, "aria-pressed": String(id === ownerId), "data-focus": `shelf-${id}`, "data-watch": `shelf-${id}`,
+        onclick: () => {
+            if (id === ownerId) return;
+            shelfOf = id === me ? null : id;
+            ownerId = id;
+            browse = newBrowse();
+            draw();
+            if (!store.owners.has(id)) reload();
+        }
+    }, [avatar(id), el("span", { text: id === me ? "나" : displayName(id) })])));
 }
 
 // --- toolbar ---
@@ -410,12 +445,14 @@ function openMonthPicker(anchor) {
     });
 }
 
-// Wide screens: the lists take the place of the day in the right panel.
+// Wide screens: the lists take the place of the day in the right panel, 모아보기
+// that of the month.
 function openList(name) {
-    panel = name;
-    browse = NO_FILTER;
+    if (name === "browse") {
+        stage = "browse";
+        browse = newBrowse();
+    } else panel = name;
     draw();
-    if (name === "browse") searchInput.focus({ preventScroll: true });
 }
 
 function closeList() {
@@ -431,7 +468,10 @@ function sideMenu() {
     const late = mine ? overdueEntries(today()).length : 0;
     const someday = together || !ownerId ? 0 : somedayOf(ownerId).length;
     const people = waiting() ? [] : [me, ...otherPeople()].filter(Boolean);
-    const list = (name, icon, label, note, hint = "") => ({ name: icon, label, note, hint, active: panel === name, run: () => (panel === name ? closeList() : openList(name)) });
+    const list = (name, icon, label, note, hint = "") => {
+        const active = name === "browse" ? stage === "browse" : panel === name;
+        return { name: icon, label, note, hint, active, run: () => (!active ? openList(name) : name === "browse" ? closeBrowse() : closeList()) };
+    };
     return drawSide({
         together: Boolean(together),
         onTogether: people.filter(canOpen).length > 1 ? toggleTogether : null,
@@ -459,7 +499,6 @@ function openMore(anchor) {
     const mine = isMine();
     const requests = pendingRequests().length;
     openMenu(anchor, "더보기", [
-        { label: together ? "검색" : "검색과 모아보기", run: () => openList("browse") },
         mine && { label: "지난 할 일", note: overdueEntries(today()).length || "", run: () => openList("late") },
         !together && { label: "언젠가", note: somedayOf(ownerId).length || "", run: () => openList("someday") },
         mine && { label: "캘린더에 표시할 항목", run: openFilter },
@@ -510,6 +549,9 @@ function drawToolbar() {
         away && !phone ? el("button", { type: "button", class: "cal-today", "data-move": "today", title: "오늘로 (T)", text: "오늘", onclick: goToday }) : null,
         phone ? null : el("span", { class: "cal-spacer" }),
         phone ? null : followButton(),
+        phone || WIDE.matches ? null : el("button", {
+            type: "button", class: "cal-round", "aria-label": together ? "검색" : "모아보기", title: `${together ? "검색" : "모아보기"} (/)`, "data-focus": "browse", onclick: () => openList("browse")
+        }, [icon("search")]),
         phone || WIDE.matches ? null : el("button", {
             type: "button", class: "cal-round", "aria-label": "더보기", "data-focus": "more", "aria-haspopup": "dialog",
             onclick: (event) => openMore(event.currentTarget)
@@ -601,7 +643,7 @@ function drawWeek(week, entries, shown, lines) {
 // The month never scrolls: every week is equally high and shows what fits. The
 // numbers are those of .cal-week in style.css: the date, then line by line.
 function linesFor(weeks) {
-    const [date, line] = !isPhone() ? [29, 19] : ROOMY.matches ? [31, 25] : [24, 21];
+    const [date, line] = !isPhone() ? [29, 20] : ROOMY.matches ? [31, 25] : [24, 21];
     return Math.max(Math.floor((gridHeight / weeks.length - date) / line), 1);
 }
 
@@ -662,6 +704,7 @@ function drawMonth() {
 
 // --- entries as cards ---
 
+// text and, last, the tags, which can be clicked on wide screens
 function subline(entry) {
     const { item } = entry;
     const parts = [together ? displayName(item.user_id) : categoryOf(item).name];
@@ -670,8 +713,8 @@ function subline(entry) {
         parts.push(`${short(entry.start)} – ${short(entry.end)}`);
     }
     if ((item.start_minute ?? null) !== null) parts.push(`${clock(item.start_minute)}${item.end_minute === null ? "" : `–${clock(item.end_minute)}`}`);
-    if (item.tags.length) parts.push(item.tags.map((tag) => `#${tag}`).join(" "));
-    return parts.join(" · ");
+    if (!item.tags.length) return [parts.join(" · ")];
+    return [`${parts.join(" · ")} · `, ...item.tags.flatMap((tag, index) => [index ? " " : "", el("span", { "data-tag": tag, text: `#${tag}` })])];
 }
 
 // Tapping the body opens the entry; only the circle changes "done".
@@ -693,13 +736,19 @@ function card(entry, { sortable = false, open = null, move = null } = {}) {
         el("div", { class: "cal-card-front" }, [
             el("button", {
                 type: "button", class: "cal-card-main", "data-focus": `entry-${entry.key}`,
-                onclick: open || (() => (mine ? editEntry(entry, { move }) : openDetail(entry)))
+                onclick: (event) => {
+                    const { tag } = event.target.dataset;
+                    if (tag && !isPhone()) openTag(tag, item.user_id);
+                    else if (open) open();
+                    else if (mine) editEntry(entry, { move });
+                    else showDetail(entry);
+                }
             }, [
                 together ? avatar(item.user_id, "tiny") : null,
                 el("span", { class: "cal-card-text" }, [
                     el("strong", { text: entry.title }),
                     el("small", {}, [
-                        el("span", { text: subline(entry) }),
+                        el("span", {}, subline(entry)),
                         item.repeat_type ? icon("repeat", 13) : null,
                         entry.memo ? icon("memo", 13) : null,
                         checks.length ? el("span", { class: "cal-card-progress" }, [icon("checklist", 13), `${checks.filter((row) => row.done).length}/${checks.length}`]) : null
@@ -710,7 +759,7 @@ function card(entry, { sortable = false, open = null, move = null } = {}) {
                 type: "button", class: "cal-card-check", role: "checkbox", "aria-checked": String(entry.done), "aria-label": `${entry.title} 완료`,
                 "data-focus": `done-${entry.key}`, onclick: (event) => {
                     if (!entry.done) navigator.vibrate?.(8);
-                    if (event.currentTarget.closest(".cal-results")) linger(item.id);
+                    if (event.currentTarget.closest(".cal-results")) linger(entry.key);
                     setDone(entry, !entry.done).catch(failed);
                 }
             }, [el("span", {
@@ -783,7 +832,7 @@ function drawPanel(closer = null) {
     rowGestures(list, (keys) => saveKeys(day, keys));
     return [
         el("header", { class: "cal-panel-head", "data-drag": "" }, [
-            el("div", { "data-scene": `head-${day}`, "data-scene-in": "" }, [el("h2", { text: dayLabel(day) }), el("small", { text: relativeLabel(day, today()) })]),
+            el("div", { "data-scene": `head-${day}`, "data-scene-in": "" }, [el("h2", { text: dayLabel(day, partsOf(day).year !== partsOf(today()).year) }), el("small", { text: relativeLabel(day, today()) })]),
             closer
         ]),
         list,
@@ -801,13 +850,13 @@ function composerFor(day) {
 function drawSidePanel() {
     if (panel === "late" && !isMine() || panel === "someday" && together) panel = "day";
     if (panel === "day") return drawPanel();
-    const title = { late: "지난 할 일", someday: "언젠가", browse: together ? "검색" : "모아보기" }[panel];
+    const title = { late: "지난 할 일", someday: "언젠가" }[panel];
     return [
         el("header", { class: "cal-panel-head" }, [
             el("div", {}, [el("h2", { text: title })]),
             el("button", { type: "button", class: "icon-button", "aria-label": "닫기", title: "닫기 (Esc)", "data-focus": "close-list", text: "✕", onclick: closeList })
         ]),
-        ...(panel === "browse" ? browseParts() : [panel === "late" ? lateList() : somedayList(ownerId)]),
+        panel === "late" ? lateList() : somedayList(ownerId),
         panel === "someday" && isMine() ? composerFor(null) : null
     ].filter(Boolean);
 }
@@ -843,13 +892,6 @@ function dayGroup(day, cards, { late = false, action = null } = {}) {
     ]);
 }
 
-// A repeating item is listed once, at its next date (or its first if it ended).
-function listDay(entry) {
-    if (!entry.item.repeat_type) return entry.start;
-    const now = today();
-    return expand([entry.item], overridesOf(entry.item.user_id), now, now + 400)[0]?.start ?? entry.start;
-}
-
 async function patch(patches, message) {
     try {
         const undo = await patchItems(patches);
@@ -860,10 +902,10 @@ async function patch(patches, message) {
 }
 
 // Ticked in a list that only has open entries: it shows the tick before it leaves.
-function linger(id) {
-    clearTimeout(lingering.get(id));
-    lingering.set(id, setTimeout(() => {
-        lingering.delete(id);
+function linger(key) {
+    clearTimeout(lingering.get(key));
+    lingering.set(key, setTimeout(() => {
+        lingering.delete(key);
         draw();
     }, calm() ? 0 : LINGER_MS));
 }
@@ -903,95 +945,60 @@ function somedayList(id) {
     return list;
 }
 
-// 모아보기: search, or everything with one category or #tag, with counts.
-// The input is one node that every redraw puts back, or typing Korean would break
-// off in the middle of a syllable.
-let searchInput = null;
+// --- 모아보기 (features/calendar-browse.js) ---
 
-function browseParts() {
-    searchInput ??= el("input", {
-        type: "search", class: "form-control", placeholder: "할 일, 메모, #태그 검색", "aria-label": "할 일 검색", "data-focus": "search",
-        enterkeyhint: "search", autocomplete: "off",
-        oninput: () => {
-            browse = { ...browse, query: searchInput.value };
-            fillBrowse(true);
-        },
-        onkeydown: (event) => {
-            if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) searchInput.blur(); // puts the keyboard away
-        }
-    });
-    if (searchInput.value !== browse.query) searchInput.value = browse.query;
-    const list = el("div", { class: "cal-results cal-browse", "data-scroll": "", "data-keep": "browse", "data-calm": "" });
-    fillBrowse(false, list);
-    rowGestures(list, () => {});
-    return [searchInput, list];
+function browseScope() {
+    const phone = isPhone();
+    return {
+        state: browse, id: ownerId, owners: together ? shownOwners() : null, mine: isMine(), now: today(), phone, card, lingering,
+        // on wide screens the day panel shows it; phones do what a card always does
+        open: phone ? null : (entry) => () => openChip(entry, entry.start),
+        gestures: (list) => rowGestures(list, () => {}),
+        redraw: draw,
+        enter: (x) => phone && enterFrom(x),
+        close: closeBrowse
+    };
 }
 
-function fillBrowse(moving, list = document.querySelector(".cal-browse")) {
-    if (!list) return;
-    const play = moving ? remember(list) : null;
-    const query = browse.query.trim().toLowerCase();
-    list.dataset.scene = query || together ? "search" : "browse";
-    list.replaceChildren(...(query || together ? foundEntries(query) : filteredEntries()));
-    play?.();
+function closeBrowse() {
+    stage = "month";
+    draw();
 }
 
-function latestFirst(entries, open = null) {
-    const groups = [...groupByDay(entries, listDay)].sort(([a], [b]) => (a === null) - (b === null) || b - a);
-    return groups.map(([day, group]) => dayGroup(day, group.sort(inOrder).map((entry) => card(entry, { open: day === null ? null : open?.(day) }))));
-}
-
-function foundEntries(query) {
-    if (!query) return [el("p", { class: "empty-line", text: "함께 보는 사람들의 할 일을 찾아요." })];
-    const found = shownOwners().flatMap((id) => itemsOf(id).filter((item) => {
-        // a single date of a repeating item may have been renamed
-        const changed = [...(overridesOf(id).get(item.id)?.values() || [])];
-        const text = [item.title, item.memo, ...item.tags.map((tag) => `#${tag}`), ...changed.flatMap((row) => [row.title, row.memo])];
-        return text.some((part) => part?.toLowerCase().includes(query));
-    })).map(plainEntry);
-    if (!found.length) return [el("p", { class: "empty-line", text: "검색 결과가 없어요" })];
-    return latestFirst(found, (day) => () => showDay(day));
-}
-
-// Opens a day from a list somewhere else.
-function showDay(day) {
+// Everything with this tag, wherever it was pressed.
+function openTag(tag, id) {
+    const next = newBrowse({ kind: "tag", id: tag });
     closeAllSheets();
-    selected = null;
-    if (view === "month") {
-        selectDay(day);
+    if (!isPhone()) {
+        const known = store.owners.has(id);
+        ownerId = id;
+        together = null;
+        stage = "browse";
+        browse = next;
+        draw();
+        if (!known) reload();
         return;
     }
-    openPage(11);
-    selectDay(day);
+    if (id === myId()) {
+        shelfOf = null;
+        own.browse = next;
+        openPage(13);
+        browse = next;
+        draw();
+    } else if (view === "friends" && ownerId === id && !together) {
+        visit.page = "browse";
+        browse = next;
+        draw();
+        enterFrom(28);
+    } else if (view === "browse") {
+        browse = next;
+        draw();
+        enterFrom(28);
+    } else startVisit(id, null, next);
 }
 
-function filteredEntries() {
-    const all = itemsOf(ownerId);
-    const byStatus = all.filter((item) => browse.status === "all" || lingering.has(item.id) || (!item.repeat_type && item.is_done === (browse.status === "done")));
-    const inCategory = (item, id) => id === undefined || (item.category_id ?? null) === id;
-    const hasTag = (item, tag) => tag === null || item.tags.includes(tag);
-    const pick = (values) => {
-        browse = { ...browse, ...values };
-        fillBrowse(true);
-    };
-    const tags = new Map();
-    for (const item of all) for (const tag of item.tags) if (!tags.has(tag)) tags.set(tag, 0);
-    for (const item of byStatus) if (inCategory(item, browse.categoryId)) for (const tag of item.tags) tags.set(tag, tags.get(tag) + 1);
-    const chip = (label, count, active, values, color = null, key = label) => el("button", {
-        type: "button", class: `cal-tag${active ? " active" : ""}`, "aria-pressed": String(active), "data-focus": `pick-${key}`, "data-watch": `pick-${key}`, onclick: () => pick(values)
-    }, [color ? el("span", { class: "cal-dot", style: `--cat:${color}` }) : null, label, el("b", { text: String(count) })]);
-    // a deleted category is listed as long as something is still in it
-    const owned = [...categoriesOf(ownerId, true).filter((row) => !row.is_deleted || all.some((item) => item.category_id === row.id)), ...(all.some((item) => !item.category_id) ? [NO_CATEGORY] : [])];
-    const entries = byStatus.filter((item) => inCategory(item, browse.categoryId) && hasTag(item, browse.tag)).map(plainEntry);
-    return [
-        isMine() ? segmented([["all", "전체"], ["open", "미완료"], ["done", "완료"]], browse.status, (status) => pick({ status }), "완료 상태") : null,
-        el("div", { class: "cal-tags" }, owned.map((row) => chip(row.name, byStatus.filter((item) => inCategory(item, row.id) && hasTag(item, browse.tag)).length,
-            browse.categoryId === row.id, { categoryId: browse.categoryId === row.id ? undefined : row.id }, row.color, row.id ?? "none"))),
-        tags.size ? el("div", { class: "cal-tags" }, [...tags].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => chip(`#${tag}`, count,
-            browse.tag === tag, { tag: browse.tag === tag ? null : tag }))) : el("p", { class: "muted-text", text: "할 일에 #태그를 달면 여기서 모아 볼 수 있어요." }),
-        el("p", { class: "cal-count", text: `${entries.length}개` }),
-        ...latestFirst(entries)
-    ].filter(Boolean);
+function showDetail(entry) {
+    openDetail(entry, (tag) => openTag(tag, entry.item.user_id));
 }
 
 // --- the other views on a phone ---
@@ -1064,13 +1071,26 @@ function drawFriends() {
 function drawView() {
     if (view === "friends" && !visit) return drawFriends();
     if (view === "more") return drawMore({ hasCalendar: Boolean(calendarOf(myId())?.is_active) });
-    const head = { month: null, todo: viewHead("할 일"), browse: viewHead("모아보기"), friends: visit && visitHead() }[view];
+    const browsing = view === "browse" || view === "friends" && visit.page === "browse";
+    const shelf = browsing ? browseHead(browseScope(), view === "browse" ? "모아보기" : null) : null;
+    // an opened tag has the way back in its own head
+    const head = view === "todo" ? [viewHead("할 일")] : browsing && browse.at ? [shelf]
+        : view === "browse" ? [shelf, shelfPeople()] : view === "friends" ? visitHead() : [];
     const missing = shownOwners().some((id) => !store.owners.has(id));
     const empty = view === "month" && waiting();
-    if (!empty && (!together && !(ownerId && canOpen(ownerId)) || loadError && missing)) return [head, drawClosed(ownerId)];
-    if (view === "month" || view === "friends") return [head, el("div", { class: "cal-frame" }, [el("div", { class: "cal-main" }, [drawToolbar(), drawMonth()])])];
-    if (missing) return [head, el("p", { class: "empty-line", text: "불러오는 중…" })];
-    return view === "todo" ? drawTodo(head) : [head, ...browseParts()];
+    if (!empty && (!together && !(ownerId && canOpen(ownerId)) || loadError && missing)) return [...head, drawClosed(ownerId)];
+    if (!browsing && view !== "todo") return [...head, el("div", { class: "cal-frame" }, [el("div", { class: "cal-main" }, [drawToolbar(), drawMonth()])])];
+    if (missing) return [...head, el("p", { class: "empty-line", text: "불러오는 중…" })];
+    return view === "todo" ? drawTodo(head[0]) : [...head, ...browseBody(browseScope())];
+}
+
+// Wide screens: 모아보기 where the month was.
+function drawStage() {
+    if (stage === "month") return [drawToolbar(), drawMonth()];
+    slide = 0; // no month to turn
+    const missing = waiting() || shownOwners().some((id) => !store.owners.has(id));
+    const head = browseHead(browseScope(), together ? "검색" : isMine() ? "모아보기" : `${displayName(ownerId)}님의 모아보기`);
+    return [head, ...(missing ? [el("p", { class: "empty-line", text: "불러오는 중…" })] : browseBody(browseScope()))].filter(Boolean);
 }
 
 // --- when there is no calendar to show ---
@@ -1131,7 +1151,7 @@ function draw() {
     const fill = () => shell.replaceChildren(...(isPhone() ? drawView() : [
         wide ? sideMenu() : drawPeople(),
         open && !failedToLoad ? el("div", { class: "cal-frame" }, [
-            el("div", { class: "cal-main" }, [drawToolbar(), drawMonth()]),
+            el("div", { class: "cal-main" }, drawStage()),
             el("aside", { class: "cal-panel", "aria-label": "일별 할 일" }, drawSidePanel())
         ]) : drawClosed(ownerId)
     ]).filter(Boolean));
@@ -1161,6 +1181,11 @@ function scrollToTop() {
         selected = null;
         month = partsOf(today());
     }
+    if (view === "browse") {
+        if (!browse.at && !browse.query) shelfOf = null; // then from a friend's to mine
+        browse = newBrowse();
+        ownerId = homeOwner();
+    }
     for (const node of shell.querySelectorAll("[data-scroll]")) node.scrollTop = 0;
 }
 
@@ -1185,8 +1210,9 @@ function onResize() {
 // Shortcuts, by key position so that they also work while typing Korean.
 function onKey(event) {
     if (isPhone() || !shell?.isConnected || sheetOpen() || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.code === "Escape" && panel !== "day") {
-        closeList();
+    if (event.code === "Escape" && (panel !== "day" || stage === "browse")) {
+        if (panel !== "day") closeList();
+        else if (!browseBack()) closeBrowse();
         return;
     }
     if (event.target.closest?.("input, textarea, select") || !shell.querySelector(".cal-frame")) return;
@@ -1197,9 +1223,12 @@ function onKey(event) {
             if (panel !== "day") closeList();
             composer.focus();
         },
-        Slash: () => openList("browse"),
-        ArrowLeft: () => goMonth(-1),
-        ArrowRight: () => goMonth(1)
+        Slash: () => {
+            openList("browse");
+            focusSearch();
+        },
+        ArrowLeft: () => stage === "month" && goMonth(-1),
+        ArrowRight: () => stage === "month" && goMonth(1)
     }[event.code];
     if (!run) return;
     event.preventDefault();
@@ -1229,7 +1258,10 @@ export function renderCalendar(next = "month") {
         ownerId = null;
         together = null;
         loadError = false;
-        browse = NO_FILTER;
+        shelfOf = null;
+        browse = newBrowse();
+        own.browse = browse;
+        stage = "month";
         panel = "day";
         composer = null;
         shell = null;

@@ -38,6 +38,7 @@ codebase without reading every file.
   format.js      num() (comma-tolerant), cssVar() (read a --app-* theme token)
   holidays.js    Korean public holidays 2026–2031 incl. substitutes (add a year = 3 lunar dates)
   calendar-core.js  pure calendar logic: dates, repeats, order, lanes, time/#tag parsing
+  collections.js the pure part of 모아보기: what a tag or category holds, last time, how often
   version.js     the version and release notes; SHELL = what needs re-adding on iPhones
   device.js      which layout the window gets, and what kind of device it is
   snapshot.js    my calendar as this device last saw it (localStorage)
@@ -58,6 +59,7 @@ codebase without reading every file.
   calendar.js    캘린더 page: month grid, day panel, lists; on phones five views, one per tab
   calendar-data.js   its data: loading, saving, undo, who may open what
   calendar-forms.js  its input screens: composer, date sheet, categories, sharing, follows
+  calendar-browse.js  모아보기: cards per tag and category, then their entries
   calendar-side.js  the left column on wide screens: people, categories, lists
   calendar-more.js  전체, the last phone tab: other pages, settings, account
   update.js      version check, self-update, 버전 정보
@@ -159,7 +161,7 @@ per-user.
 | wiki | `wiki_pages`, `wiki_revisions` | public read; members create/edit/delete pages. Saves go through the `wiki_save()` RPC (page update + revision in one transaction, refuses a stale base with `wiki_conflict`); history is append-only (no update/delete policy, cascade on page delete). Titles can't contain `[ ] | #` |
 | timetable | `timetable_courses` | public read (schedules are meant to be shared); insert/update/delete **own only** (`user_id = auth.uid()`); `days` is a `smallint[]` (multi-day courses), `start_minute`/`end_minute` step in 5s |
 
-| calendar | `calendars`, `calendar_follows`, `calendar_categories`, `calendar_items`, `calendar_item_overrides` | the only non-public tab data. `calendars` row = person turned it on (`visibility`, `is_active`); signed-in users see every active one, guests only 전체 공개 ones. Items and overrides are readable by their owner only; everyone else goes through `calendar_feed(owner)`. Writes own only; column privileges stop a follower accepting themselves |
+| calendar | `calendars`, `calendar_follows`, `calendar_categories`, `calendar_items`, `calendar_item_overrides`, `calendar_tag_settings` | the only non-public tab data. `calendars` row = person turned it on (`visibility`, `is_active`); signed-in users see every active one, guests only 전체 공개 ones. Items, overrides and tag settings are readable by their owner only; everyone else goes through `calendar_feed(owner)`. Writes own only; column privileges stop a follower accepting themselves |
 
 **Kept-but-unused backends.** These tables have no frontend on this site any
 more, but were deliberately left intact (with their data) rather than dropped:
@@ -254,10 +256,19 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   those rules and never returns memo, checklist or done. The function that does
   the work is `security definer`, in the unexposed `calendar_private` schema.
 - **Deleting a category only marks it** (`is_deleted`): its entries keep its name,
-  colour and level, and 모아보기 still lists it while it has any. `categoriesOf()`
-  leaves deleted ones out, so nothing new can go into them. If a row is really
+  colour and level. `categoriesOf()` leaves deleted ones out, so nothing new can go
+  into them and 모아보기 doesn't list them. If a row is really
   deleted (SQL), `category_id` becomes null and a trigger copies the level to
   `calendar_items.visibility`, so nothing gets wider.
+- **모아보기** (`calendar-browse.js`) answers "when was the last time, how often" for
+  a tag or category; tags are mostly friends' names, so a friend's one starts with
+  the tag that is my name (`tagsOf()`). It opens with cards, never with entries:
+  a calendar holds years of them. Each category and tag can be left out for me
+  and, separately, for others (`browse_mine`/`browse_friends`,
+  `calendar_tag_settings`, `isListed()`). That only tidies the lists: the entry and
+  its tags stay visible, and a tag pressed on an entry opens its collection.
+  State lives in `calendar.js` (`browse`; `stage` on wide screens, `shelfOf` and
+  `visit.page` on phones), so every place remembers its own.
 - **Repeats** are one row (`repeat_type`, weekdays, `repeat_until`), expanded
   on screen by `expand()`. One date's changes (done, title, memo, order,
   deleted) are a row in `calendar_item_overrides`; null = same as the item.
@@ -314,7 +325,8 @@ Modelled on the Planit app's functions and layout (none of its artwork).
 - **The month never scrolls**: weeks are equally high and `fitWeek()` hides what
   doesn't fit behind `+n`.
 - **Wide screens**: from 1200px three columns (`calendar-side.js`, month, day
-  panel); below that people are a strip and the rest is behind •••. The right
+  panel); below that people are a strip and the rest is behind •••. 모아보기 takes the
+  place of the month (`stage`). The right
   panel shows the day or one of the lists (`panel`), never a sheet. The form at
   its bottom is `panelComposer()`; new entries never open a dialog there. A click on a chip shows that day, or opens the entry (`localStorage` `chip-click`); it can be dragged to another day
   (`chipGestures`; not single dates of a repeat). Keys: T, N, /, ← →, Esc.
@@ -344,8 +356,9 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   views, and every other page is reached through 전체, which reads the list from
   the wide navigation. In those views the header is hidden and nothing scrolls but
   the lists; the other pages keep the header. Someone else's calendar opens
-  *inside* 친구 (`visit` in `calendar.js`) and every other view stays mine;
-  `turnTo()` swaps the two. There are no month, 오늘
+  *inside* 친구 (`visit` in `calendar.js`), with its month and its 모아보기, and every
+  other view stays mine, except that 모아보기 can switch to a friend's (`shelfOf`);
+  `turnTo()` swaps them. There are no month, 오늘
   or + buttons (tapping the 캘린더 tab again returns to today). Sheets are cards that slide up from the bottom edge, except those
   opened with `popup: true` (the day's entries), which stay centred. Other tabs
   still use the older 720px block for their own layout.

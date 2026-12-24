@@ -12,7 +12,7 @@ import {
 import {
     NO_CATEGORY, PALETTE, SAVE_ERROR, addItems, acceptFollow, calendarOf, categoriesOf, categoryOf, displayName, endFollow,
     itemsOf, myId, orderCategories, overridesOf, pendingRequests, person, removeCategory, removeItem, saveCalendar, saveCategory,
-    saveItem, saveOccurrence, store
+    saveItem, saveOccurrence, saveTags, store, tagRow
 } from "/features/calendar-data.js";
 
 export const VISIBILITY = {
@@ -868,6 +868,97 @@ export function openFilter() {
     });
 }
 
+// --- what 모아보기 lists ---
+
+const LISTED = { category: ["browse_mine", "browse_friends"], tag: ["show_mine", "show_friends"] };
+
+function saveListed({ kind, id }, field, on) {
+    return (kind === "tag" ? saveTags([id], { [field]: on }) : saveCategory(id, { [field]: on })).catch(failed);
+}
+
+function listedRow({ kind, id }) {
+    return kind === "tag" ? tagRow(id) : store.categories.find((row) => row.id === id);
+}
+
+function switchBox(label, on, focus, onchange) {
+    return el("input", { type: "checkbox", role: "switch", "aria-label": label, "data-focus": focus, checked: on ? "" : null, onchange: (event) => onchange(event.target.checked) });
+}
+
+// For the one that is open, from its own head. what: { kind, id }.
+export function openListed(what, anchor) {
+    const [mine, friends] = LISTED[what.kind];
+    const rows = [[mine, "나에게 보이기"], [friends, "친구에게 보이기"]];
+    openSheet({
+        label: "보이기",
+        className: "sheet-menu sheet-listed",
+        anchor,
+        draw: (body) => {
+            const row = listedRow(what);
+            const boxes = rows.map(([field]) => body.querySelector(`[data-focus="listed-${field}"]`));
+            if (boxes.every(Boolean)) { // the same switches stay, or they would not slide over
+                rows.forEach(([field], index) => { boxes[index].checked = row[field]; });
+                return;
+            }
+            body.replaceChildren(
+                ...rows.map(([field, label]) => el("label", { class: "cal-switch-row" }, [
+                    el("span", { text: label }), switchBox(label, row[field], `listed-${field}`, (on) => saveListed(what, field, on))
+                ])),
+                el("p", { class: "muted-text", text: "끄면 모아보기 목록에서만 빠져요." })
+            );
+        }
+    });
+}
+
+// All of them at once: my categories and every tag I have used.
+export function openShelf() {
+    openSheet({
+        label: "모아보기 설정",
+        className: "sheet-page sheet-shelf",
+        draw: (body, sheet) => {
+            const times = new Map();
+            for (const { tags } of itemsOf(myId())) for (const tag of tags) times.set(tag, (times.get(tag) || 0) + 1);
+            const tags = [...times.keys()].sort((a, b) => times.get(b) - times.get(a) || a.localeCompare(b, "ko"));
+            const sides = [[0, "나"], [1, "친구"]];
+            const rows = [
+                ...categoriesOf(myId()).map((row) => ({ kind: "category", id: row.id, name: row.name, color: row.color })),
+                ...tags.map((tag) => ({ kind: "tag", id: tag, name: `#${tag}` }))
+            ];
+            const boxOf = (key, side) => body.querySelector(`[data-focus="${CSS.escape(`shelf-${key}-${side}`)}"]`);
+            const all = (side) => tags.every((tag) => tagRow(tag)[LISTED.tag[side]]);
+            const known = body.querySelectorAll(".cal-shelf-row").length === rows.length + (tags.length ? 1 : 0);
+            if (known && rows.every(({ kind, id }) => boxOf(`${kind}-${id}`, 0))) { // see openListed
+                for (const [side] of sides) {
+                    for (const { kind, id } of rows) boxOf(`${kind}-${id}`, side).checked = listedRow({ kind, id })[LISTED[kind][side]];
+                    if (tags.length) boxOf("tags", side).checked = all(side);
+                }
+                return;
+            }
+            const line = (row) => el("div", { class: "cal-shelf-row" }, [
+                row.color ? el("span", { class: "cal-dot", style: `--cat:${row.color}` }) : null,
+                el("span", { text: row.name }),
+                ...sides.map(([side, who]) => switchBox(`${row.name}, ${who}에게 보이기`, listedRow(row)[LISTED[row.kind][side]],
+                    `shelf-${row.kind}-${row.id}-${side}`, (on) => saveListed(row, LISTED[row.kind][side], on)))
+            ]);
+            const title = (text) => el("header", { class: "cal-shelf-head" }, [el("h3", { text }), ...sides.map(([, who]) => el("small", { text: who }))]);
+            body.replaceChildren(
+                sheetHead("모아보기 설정", { right: closeButton(sheet) }),
+                el("div", { "data-scroll": "" }, [
+                    el("p", { class: "muted-text", text: "끄면 모아보기 목록에서만 빠져요. 일정과 태그는 그대로 보이고, 일정에 달린 태그를 누르면 모아 볼 수 있어요." }),
+                    title("카테고리"),
+                    ...rows.filter((row) => row.kind === "category").map(line),
+                    tags.length ? title("태그") : null,
+                    tags.length ? el("div", { class: "cal-shelf-row all" }, [
+                        el("span", { text: "모든 태그" }),
+                        ...sides.map(([side, who]) => switchBox(`모든 태그, ${who}에게 보이기`, all(side), `shelf-tags-${side}`,
+                            (on) => saveTags(tags, { [LISTED.tag[side]]: on }).catch(failed)))
+                    ]) : null,
+                    ...rows.filter((row) => row.kind === "tag").map(line)
+                ].filter(Boolean))
+            );
+        }
+    });
+}
+
 // --- calendar visibility and follows ---
 
 export function visibilityOptions(name, value, onPick) {
@@ -952,7 +1043,8 @@ export function openFollows(reload) {
 }
 
 // Someone else's entry: only what the server sends for it.
-export function openDetail(entry) {
+// onTag(tag): shows everything with it.
+export function openDetail(entry, onTag) {
     const category = categoryOf(entry.item);
     openSheet({
         label: entry.title,
@@ -963,7 +1055,9 @@ export function openDetail(entry) {
                 el("div", { class: "cal-detail-row" }, [avatar(entry.item.user_id, "tiny"), displayName(entry.item.user_id)]),
                 el("div", { text: whenLabel(entry.item) }),
                 el("div", { class: "cal-detail-row" }, [el("span", { class: "cal-dot", style: `--cat:${category.color}` }), category.name]),
-                entry.item.tags.length ? el("div", { class: "cal-tags" }, entry.item.tags.map((tag) => el("span", { class: "cal-tag", text: `#${tag}` }))) : null
+                entry.item.tags.length ? el("div", { class: "cal-tags" }, entry.item.tags.map((tag) => el("button", {
+                    type: "button", class: "cal-tag", title: "모아보기", text: `#${tag}`, onclick: () => onTag(tag)
+                }))) : null
             ])
         )
     });

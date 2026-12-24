@@ -12,8 +12,9 @@ import { readSnapshot, writeSnapshot } from "/lib/snapshot.js";
 
 const PAGE_SIZE = 1000; // the API never returns more rows than this at once
 const ITEM_COLUMNS = "id, user_id, category_id, title, memo, start_date, end_date, start_minute, end_minute, tags, is_done, visibility, sort_order, checklist, repeat_type, repeat_weekdays, repeat_until, created_at";
-const CATEGORY_COLUMNS = "id, user_id, name, color, visibility, is_visible, is_deleted, sort_order, created_at";
+const CATEGORY_COLUMNS = "id, user_id, name, color, visibility, is_visible, is_deleted, browse_mine, browse_friends, sort_order, created_at";
 const OVERRIDE_COLUMNS = "item_id, occurrence_date, title, memo, sort_order, is_done, is_deleted";
+const TAG_COLUMNS = "tag, show_mine, show_friends";
 
 export const PALETTE = ["#ea98ad", "#a0a4f8", "#9ecafc", "#fcd581", "#f0bfc0", "#ccbaf8", "#c8d2e2", "#9e9ea4"];
 export const NO_CATEGORY = { id: null, name: "카테고리 없음", color: "#8f9095" };
@@ -29,7 +30,9 @@ export const store = {
     follows: [],
     categories: [],
     stale: false, // only what this device remembered, not yet loaded
-    owners: new Map() // user id -> { items: [], overrides: Map(item id -> Map(date -> row)) }
+    // user id -> { items: [], overrides: Map(item id -> Map(date -> row)), tags: Map(tag -> row) }
+    // tags only holds those that 모아보기 leaves out somewhere (isListed)
+    owners: new Map()
 };
 
 let changed = () => {};
@@ -54,14 +57,14 @@ export function useCurrentUser() {
 
 // --- what this device remembers (lib/snapshot.js) ---
 
-const SHAPE = [ITEM_COLUMNS, CATEGORY_COLUMNS, OVERRIDE_COLUMNS].join("|");
+const SHAPE = [ITEM_COLUMNS, CATEGORY_COLUMNS, OVERRIDE_COLUMNS, TAG_COLUMNS].join("|");
 
 function restore() {
     const saved = store.user && readSnapshot(store.user, SHAPE);
     if (!saved) return;
-    const { items, overrides, ...base } = saved;
+    const { items, overrides, tags, ...base } = saved;
     Object.assign(store, base, { stale: true });
-    store.owners.set(store.user, { items, overrides: byItem(overrides) });
+    store.owners.set(store.user, { items, overrides: byItem(overrides), tags: byName(tags) });
 }
 
 function keep() {
@@ -75,7 +78,8 @@ function keep() {
         follows: store.follows,
         categories: store.categories.filter((row) => row.user_id === store.user), // friends' ones are theirs
         items: own.items,
-        overrides: [...own.overrides.values()].flatMap((dates) => [...dates.values()])
+        overrides: [...own.overrides.values()].flatMap((dates) => [...dates.values()]),
+        tags: [...own.tags.values()]
     });
 }
 
@@ -141,6 +145,18 @@ export function categoryOf(item) {
     return store.categories.find((row) => row.id === item.category_id) || NO_CATEGORY;
 }
 
+// Is this category or tag (a string) one of those that 모아보기 lists? The owner
+// chooses, for themselves and for everyone else. Entries are never left out.
+export function isListed(id, what) {
+    const mine = id === myId();
+    if (typeof what !== "string") return !what.is_deleted && what[mine ? "browse_mine" : "browse_friends"] !== false;
+    return store.owners.get(id)?.tags.get(what)?.[mine ? "show_mine" : "show_friends"] !== false;
+}
+
+export function tagRow(tag) {
+    return { tag, show_mine: true, show_friends: true, ...mine()?.tags.get(tag) };
+}
+
 export function itemsOf(id) {
     return store.owners.get(id)?.items || [];
 }
@@ -202,17 +218,22 @@ export async function loadOwner(id) {
 }
 
 async function loadMine() {
-    const [items, overrides] = await Promise.all([
+    const [items, overrides, tags] = await Promise.all([
         allRows(() => supabase.from("calendar_items").select(ITEM_COLUMNS).eq("user_id", store.user).order("id", { ascending: true })),
-        allRows(() => supabase.from("calendar_item_overrides").select(OVERRIDE_COLUMNS).order("item_id", { ascending: true }).order("occurrence_date", { ascending: true }))
+        allRows(() => supabase.from("calendar_item_overrides").select(OVERRIDE_COLUMNS).order("item_id", { ascending: true }).order("occurrence_date", { ascending: true })),
+        allRows(() => supabase.from("calendar_tag_settings").select(TAG_COLUMNS).order("tag", { ascending: true }))
     ]);
-    return { items, overrides: byItem(overrides) };
+    return { items, overrides: byItem(overrides), tags: byName(tags) };
 }
 
 async function loadFeed(id) {
     const { data, error } = await supabase.rpc("calendar_feed", { p_owner: id });
     if (error) throw error;
-    return { items: data.items, overrides: byItem(data.overrides) };
+    return { items: data.items, overrides: byItem(data.overrides), tags: byName((data.hidden_tags || []).map((tag) => ({ tag, show_friends: false }))) };
+}
+
+function byName(rows) {
+    return new Map(rows.map((row) => [row.tag, row]));
 }
 
 function byItem(list) {
@@ -250,7 +271,7 @@ function fingerprint() {
     const own = mine();
     const sorted = (list) => list.map((row) => JSON.stringify(row)).sort();
     return JSON.stringify([store.people, store.calendars, store.follows, sorted(store.categories), sorted(own?.items || []),
-        sorted([...(own?.overrides.values() || [])].flatMap((dates) => [...dates.values()]))]);
+        sorted([...(own?.overrides.values() || [])].flatMap((dates) => [...dates.values()])), sorted([...(own?.tags.values() || [])])]);
 }
 
 async function loadChanges() {
@@ -517,6 +538,22 @@ export async function saveCategory(id, values) {
     }).select(CATEGORY_COLUMNS));
     putCategory(saved);
     notify();
+}
+
+// Which tags 모아보기 lists. values: show_mine and/or show_friends. Shown at once.
+export async function saveTags(tags, values) {
+    const { tags: known } = mine();
+    const rows = tags.map((tag) => ({ ...tagRow(tag), ...values }));
+    const before = tags.map((tag) => known.get(tag));
+    rows.forEach((row) => known.set(row.tag, row));
+    notify();
+    try {
+        await inTurn("tags", () => write(supabase.from("calendar_tag_settings").upsert(rows, { onConflict: "user_id,tag" }).select("tag")));
+    } catch (error) {
+        tags.forEach((tag, index) => (before[index] ? mine()?.tags.set(tag, before[index]) : mine()?.tags.delete(tag)));
+        notify();
+        throw error;
+    }
 }
 
 // Only marks it: its entries keep the category. Its month-grid filter is switched
