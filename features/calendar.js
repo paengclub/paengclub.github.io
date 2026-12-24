@@ -601,7 +601,7 @@ function drawWeek(week, entries, shown, lines) {
 // The month never scrolls: every week is equally high and shows what fits. The
 // numbers are those of .cal-week in style.css: the date, then line by line.
 function linesFor(weeks) {
-    const [date, line] = isPhone() && !ROOMY.matches ? [24, 21] : [33, 25];
+    const [date, line] = !isPhone() ? [29, 19] : ROOMY.matches ? [31, 25] : [24, 21];
     return Math.max(Math.floor((gridHeight / weeks.length - date) / line), 1);
 }
 

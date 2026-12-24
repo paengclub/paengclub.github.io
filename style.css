@@ -3000,8 +3000,8 @@ h5.wiki-heading {
 }
 
 /* The month always fits: weeks are equally high, and drawWeeks() shows as many
-   entries as they have room for (33px for the date, 25px for each line; other
-   numbers on phones). */
+   entries as they have room for (29px for the date, 19px for each line; other
+   numbers on phones). Small on purpose: a busy day should show all it has. */
 .cal-weeks {
     position: relative;
     display: flex;
@@ -3051,7 +3051,7 @@ h5.wiki-heading {
 /* one row for the numbers, then one per lane; the day buttons span them all
    and sit under the chips, which let clicks through */
 .cal-month {
-    --chip: 22px;
+    --chip: 17px;
 }
 
 .cal-week {
@@ -3059,8 +3059,8 @@ h5.wiki-heading {
     flex: 1 1 0;
     min-height: 0;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    grid-template-rows: 28px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
-    row-gap: 3px;
+    grid-template-rows: 26px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
+    row-gap: 2px;
     border-top: 1px solid var(--cal-divider);
     overflow: hidden;
 }
@@ -3168,8 +3168,8 @@ h5.wiki-heading {
 .cal-holiday {
     z-index: 0;
     height: var(--chip);
-    margin: 0 4px;
-    font-size: 12px;
+    margin: 0 3px;
+    font-size: 11.5px;
     line-height: var(--chip);
     text-align: left;
     white-space: nowrap;
@@ -3178,8 +3178,8 @@ h5.wiki-heading {
 }
 
 .cal-chip {
-    padding: 0 7px;
-    border-radius: 6px;
+    padding: 0 6px;
+    border-radius: 5px;
     color: var(--ink);
     background: var(--cat);
     font-weight: 500;
@@ -3205,13 +3205,13 @@ h5.wiki-heading {
     position: fixed;
     z-index: 40;
     margin: 0;
-    line-height: 22px;
+    line-height: 17px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
     pointer-events: none;
 }
 
 .cal-holiday {
-    padding: 0 7px;
+    padding: 0 6px;
 }
 
 .cal-holiday {
@@ -3222,10 +3222,10 @@ h5.wiki-heading {
 .cal-more {
     z-index: 0; /* over the grey of a chosen day */
     height: var(--chip);
-    margin: 0 4px;
-    padding: 0 7px;
+    margin: 0 3px;
+    padding: 0 6px;
     color: var(--cal-sub);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
     line-height: var(--chip);
     pointer-events: none;
@@ -3238,8 +3238,9 @@ h5.wiki-heading {
 /* grey bars that hop about until the entries arrive (lib/ghosts.js); --date is
    where the first line starts */
 .cal-ghosts {
-    --chip: 22px;
-    --date: 32px;
+    --chip: 17px;
+    --gap: 2px;
+    --date: 29px;
     position: absolute;
     inset: 0;
     overflow: hidden;
@@ -3248,7 +3249,7 @@ h5.wiki-heading {
 
 .cal-ghosts i {
     position: absolute;
-    top: calc(100% / var(--weeks) * var(--week) + var(--date) + var(--lane) * (var(--chip) + 3px));
+    top: calc(100% / var(--weeks) * var(--week) + var(--date) + var(--lane) * (var(--chip) + var(--gap)));
     left: calc(100% / 7 * var(--from) + 4px);
     width: calc(100% / 7 * var(--span) - 8px);
     height: var(--chip);
@@ -5973,6 +5974,7 @@ body {
 
     .cal-ghosts {
         --chip: 18px;
+        --gap: 3px;
         --date: 23px;
     }
 
