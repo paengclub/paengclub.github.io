@@ -40,6 +40,7 @@ codebase without reading every file.
   calendar-core.js  pure calendar logic: dates, repeats, order, lanes, time/#tag parsing
   version.js     the version and release notes; SHELL = what needs re-adding on iPhones
   device.js      which layout the window gets, and what kind of device it is
+  snapshot.js    my calendar as this device last saw it (localStorage)
   supabase.js    supabase-js itself, vendored; how to update is at its top
   sheet.js       bottom sheets / dialogs / menus / confirms / toasts (one component)
   motion.js      animates between two drawings of a page (data-scene/-move/-watch)
@@ -280,6 +281,12 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   that moves, appears or disappears needs `data-move` inside a `data-scene`; what
   only changes colour needs `data-watch`. Sheets do this in `sheet.redraw()`, and
   `sheet.smooth(change)` covers other changes, the sheet's height included.
+- **Opens with what the device remembers**: `initAuth()` starts from the stored
+  sign-in without waiting for its renewal, `restore()` fills the store from
+  `lib/snapshot.js` (`store.stale`), and `reload()` replaces it. Every change is
+  written back shortly after. It is cleared on sign-out; without a connection the
+  sign-in and the snapshot both stay. Without a snapshot the empty month is drawn
+  (`waiting()`).
 - **Show first, save after**: done, order, delete, category and follow changes
   are drawn at once and put back if the save fails. Only the composer waits, so
   that typed text is never lost.

@@ -8,6 +8,7 @@
 import { supabase } from "/supabaseClient.js";
 import { getCurrentSession } from "/features/auth.js";
 import { plainEntry } from "/lib/calendar-core.js";
+import { readSnapshot, writeSnapshot } from "/lib/snapshot.js";
 
 const PAGE_SIZE = 1000; // the API never returns more rows than this at once
 const ITEM_COLUMNS = "id, user_id, category_id, title, memo, start_date, end_date, start_minute, end_minute, tags, is_done, visibility, sort_order, checklist, repeat_type, repeat_weekdays, repeat_until, created_at";
@@ -27,12 +28,17 @@ export const store = {
     calendars: [],
     follows: [],
     categories: [],
+    stale: false, // only what this device remembered, not yet loaded
     owners: new Map() // user id -> { items: [], overrides: Map(item id -> Map(date -> row)) }
 };
 
-let notify = () => {};
+let changed = () => {};
+function notify() {
+    changed();
+    keepSoon();
+}
 export function onStoreChange(listener) {
-    notify = listener;
+    changed = listener;
 }
 
 export function myId() {
@@ -41,8 +47,51 @@ export function myId() {
 
 export function useCurrentUser() {
     if (store.user === myId()) return false;
-    Object.assign(store, { user: myId(), people: [], calendars: [], follows: [], categories: [], owners: new Map() });
+    Object.assign(store, { user: myId(), people: [], calendars: [], follows: [], categories: [], stale: false, owners: new Map() });
+    restore();
     return true;
+}
+
+// --- what this device remembers (lib/snapshot.js) ---
+
+const SHAPE = [ITEM_COLUMNS, CATEGORY_COLUMNS, OVERRIDE_COLUMNS].join("|");
+
+function restore() {
+    const saved = store.user && readSnapshot(store.user, SHAPE);
+    if (!saved) return;
+    const { items, overrides, ...base } = saved;
+    Object.assign(store, base, { stale: true });
+    store.owners.set(store.user, { items, overrides: byItem(overrides) });
+}
+
+function keep() {
+    clearTimeout(keeping);
+    keeping = null;
+    const own = mine();
+    if (!store.user || store.user !== myId() || !own || store.people.length === 0) return;
+    writeSnapshot(store.user, SHAPE, {
+        people: store.people,
+        calendars: store.calendars,
+        follows: store.follows,
+        categories: store.categories.filter((row) => row.user_id === store.user), // friends' ones are theirs
+        items: own.items,
+        overrides: [...own.overrides.values()].flatMap((dates) => [...dates.values()])
+    });
+}
+
+let keeping = null;
+function keepSoon() {
+    keeping ??= setTimeout(keep, 400);
+}
+// a phone may never come back to a hidden app
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && keeping !== null) keep();
+});
+
+// Everything on screen has been loaded.
+export function markFresh() {
+    store.stale = false;
+    keepSoon();
 }
 
 // --- lookups ---

@@ -9,7 +9,7 @@
 //   features/calendar-forms.js  composer, date sheet, category/sharing sheets
 // Exports renderCalendar, cleanupCalendar.
 import { openPage } from "/app.js";
-import { signInWithGoogle } from "/features/auth.js";
+import { sessionReady, signInWithGoogle } from "/features/auth.js";
 import { onUpdateFound, openVersion, updateWaiting } from "/features/update.js";
 import { drawMore } from "/features/calendar-more.js";
 import { drawSide } from "/features/calendar-side.js";
@@ -29,7 +29,7 @@ import {
 } from "/lib/calendar-core.js";
 import {
     NO_CATEGORY, calendarOf, canOpen, categoriesOf, categoryOf, createCalendar, displayName, endFollow, itemsOf, loadBase,
-    loadOwner, myFollow, myId, onStoreChange, overdueEntries, overridesOf, patchItems, pendingRequests,
+    loadOwner, markFresh, myFollow, myId, onStoreChange, overdueEntries, overridesOf, patchItems, pendingRequests,
     personColor, requestFollow, saveCalendar, saveCategory, saveOrder, setDone, somedayOf, store, useCurrentUser
 } from "/features/calendar-data.js";
 import {
@@ -130,9 +130,11 @@ function resolveOwner() {
 
 async function reload() {
     loadedAt = Date.now();
+    const me = myId();
     try {
+        if (!navigator.onLine) throw new Error("no connection"); // else renewing the sign-in is tried for half a minute
+        if (me && !await sessionReady()) throw new Error("the sign-in could not be renewed");
         // my own entries don't depend on the rest, so they needn't wait for it
-        const me = myId();
         const early = me && (ownerId === me || together?.has(me)) ? loadOwner(me) : null;
         const [base, own] = await Promise.all([loadBase(), early]);
         if (!base) return;
@@ -140,8 +142,11 @@ async function reload() {
         const loaded = await Promise.all(shownOwners().map((id) => (early && id === me ? own : loadOwner(id))));
         if (loaded.includes(false)) return;
         loadError = false;
+        markFresh();
     } catch (error) {
+        if (me !== myId()) return; // signed out meanwhile, which draws by itself
         console.error("calendar load failed:", error.message);
+        if (store.stale) toast("연결되지 않아 지난 일정을 보여드려요");
         // with something already on screen a failed refresh can wait for the next one
         loadError = shownOwners().length === 0 || shownOwners().some((id) => !store.owners.has(id));
     }
@@ -1197,6 +1202,7 @@ export function renderCalendar(next = "month") {
         ROOMY.addEventListener("change", draw);
         document.addEventListener("visibilitychange", refreshOnReturn);
         window.addEventListener("focus", refreshOnReturn);
+        window.addEventListener("online", reload);
         window.addEventListener("resize", onResize);
         window.addEventListener("themechange", draw);
         stopListening = () => {
@@ -1208,6 +1214,7 @@ export function renderCalendar(next = "month") {
             ROOMY.removeEventListener("change", draw);
             document.removeEventListener("visibilitychange", refreshOnReturn);
             window.removeEventListener("focus", refreshOnReturn);
+            window.removeEventListener("online", reload);
             window.removeEventListener("resize", onResize);
             window.removeEventListener("themechange", draw);
         };

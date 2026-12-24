@@ -1,8 +1,9 @@
 // features/auth.js — the app's auth/session module + the profile-edit screen
 // (avatar upload, nickname, mbti, bio). Owns Google sign-in and the current
 // session; other tabs import getCurrentSession / signInWithGoogle from here.
-import { supabase } from "/supabaseClient.js";
+import { SESSION_KEY, supabase } from "/supabaseClient.js";
 import { el } from "/lib/dom.js";
+import { clearSnapshot } from "/lib/snapshot.js";
 
 let currentSession = null;
 let rerenderApp = null;
@@ -131,25 +132,50 @@ function renderAuthArea() {
     }));
 }
 
+function storedSession() {
+    try {
+        const session = JSON.parse(localStorage.getItem(SESSION_KEY));
+        return session?.user?.id && session.refresh_token ? session : null;
+    } catch {
+        return null;
+    }
+}
+
+// The app starts with the stored sign-in, which may have to be renewed first.
+// Requests wait for that by themselves; if it fails they would go out as a guest's,
+// so ask here before relying on what comes back.
+export async function sessionReady() {
+    const { data } = await supabase.auth.getSession();
+    return Boolean(data.session);
+}
+
 // onProfileClose: draws the page the profile was opened from.
 export async function initAuth(onAuthChange, onProfileClose) {
     rerenderApp = onAuthChange;
     closeProfile = onProfileClose;
-    const { data } = await supabase.auth.getSession();
-    currentSession = data.session;
+    // Renewing an old sign-in takes a round trip or more; don't wait for it.
+    currentSession = storedSession();
+    if (!currentSession) {
+        const { data } = await supabase.auth.getSession();
+        currentSession = data.session;
+        if (!currentSession) clearSnapshot();
+    }
     renderAuthArea();
     // Enrich the profile (avatar / display name) in the background so it never
     // delays the first paint; only the auth-area avatar refreshes when it lands.
-    if (currentSession) ensureProfile().then(renderAuthArea);
+    if (currentSession) sessionReady().then((ready) => (ready ? ensureProfile().then(renderAuthArea) : null));
 
     let lastUserId = currentSession?.user?.id || null;
     supabase.auth.onAuthStateChange(async (_event, session) => {
+        // still stored: not signed out, it only couldn't be renewed (no connection)
+        if (!session && storedSession()) return;
         const nextUserId = session?.user?.id || null;
         currentSession = session;
         // Ignore the initial-session replay and periodic token refreshes; only
         // re-render when the signed-in user actually changes (sign in / out).
         if (nextUserId === lastUserId) return;
         lastUserId = nextUserId;
+        clearSnapshot();
         currentProfile = null;
         if (currentSession) await ensureProfile();
         renderAuthArea();
