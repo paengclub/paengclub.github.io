@@ -832,7 +832,7 @@ function card(entry, { sortable = false, open = null, move = null, day = entry.s
     // a repeating item has one state per date, so without a date there is none
     const checkable = mine && (entry.date || !item.repeat_type);
     return el("div", {
-        class: "cal-card", style: tint(entry), "data-move": entry.key, "data-sort": sortable ? entry.key : null, "data-swipe": mine ? "" : null,
+        class: "cal-card", style: tint(entry), "data-move": entry.key, "data-sort": sortable ? entry.key : null, "data-swipe": mine ? (isPhone() ? "left" : "right") : null, // wide screens: the month is on the left, and taking an entry there goes that way
         "data-carry": mine && (entry.date || !item.repeat_type) ? entry.key : null, "data-grab": day
     }, [
         mine ? el("button", {

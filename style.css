@@ -3423,6 +3423,13 @@ h5.wiki-heading {
     transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.15s ease;
 }
 
+/* wide screens swipe the other way, away from the month */
+.cal-card[data-swipe="right"] .cal-card-behind {
+    right: calc(100% + var(--gap));
+    left: auto;
+    width: max(56px, calc(var(--shift) - var(--gap)));
+}
+
 .cal-card .cal-card-behind:active {
     background: color-mix(in srgb, var(--cal-red) calc(var(--cal-red-share) + 10%), var(--cal-bg));
 }
@@ -3433,7 +3440,12 @@ h5.wiki-heading {
 
 .cal-card.lifted .cal-card-front {
     box-shadow: var(--cal-lift);
-    transform: scale(1.02);
+    transform: scale(1.03);
+}
+
+.cal-card * {
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .cal-card-main {
