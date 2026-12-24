@@ -903,15 +903,16 @@ function filteredEntries() {
     const tags = new Map();
     for (const item of all) for (const tag of item.tags) if (!tags.has(tag)) tags.set(tag, 0);
     for (const item of byStatus) if (inCategory(item, browse.categoryId)) for (const tag of item.tags) tags.set(tag, tags.get(tag) + 1);
-    const chip = (label, count, active, values, color = null) => el("button", {
-        type: "button", class: `cal-tag${active ? " active" : ""}`, "aria-pressed": String(active), "data-focus": `pick-${label}`, "data-watch": `pick-${label}`, onclick: () => pick(values)
+    const chip = (label, count, active, values, color = null, key = label) => el("button", {
+        type: "button", class: `cal-tag${active ? " active" : ""}`, "aria-pressed": String(active), "data-focus": `pick-${key}`, "data-watch": `pick-${key}`, onclick: () => pick(values)
     }, [color ? el("span", { class: "cal-dot", style: `--cat:${color}` }) : null, label, el("b", { text: String(count) })]);
-    const owned = [...categoriesOf(ownerId), ...(all.some((item) => !item.category_id) ? [NO_CATEGORY] : [])];
+    // a deleted category is listed as long as something is still in it
+    const owned = [...categoriesOf(ownerId, true).filter((row) => !row.is_deleted || all.some((item) => item.category_id === row.id)), ...(all.some((item) => !item.category_id) ? [NO_CATEGORY] : [])];
     const entries = byStatus.filter((item) => inCategory(item, browse.categoryId) && hasTag(item, browse.tag)).map(plainEntry);
     return [
         isMine() ? segmented([["all", "전체"], ["open", "미완료"], ["done", "완료"]], browse.status, (status) => pick({ status }), "완료 상태") : null,
         el("div", { class: "cal-tags" }, owned.map((row) => chip(row.name, byStatus.filter((item) => inCategory(item, row.id) && hasTag(item, browse.tag)).length,
-            browse.categoryId === row.id, { categoryId: browse.categoryId === row.id ? undefined : row.id }, row.color))),
+            browse.categoryId === row.id, { categoryId: browse.categoryId === row.id ? undefined : row.id }, row.color, row.id ?? "none"))),
         tags.size ? el("div", { class: "cal-tags" }, [...tags].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => chip(`#${tag}`, count,
             browse.tag === tag, { tag: browse.tag === tag ? null : tag }))) : el("p", { class: "muted-text", text: "할 일에 #태그를 달면 여기서 모아 볼 수 있어요." }),
         el("p", { class: "cal-count", text: `${entries.length}개` }),

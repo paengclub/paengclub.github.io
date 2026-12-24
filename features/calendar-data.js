@@ -11,7 +11,7 @@ import { plainEntry } from "/lib/calendar-core.js";
 
 const PAGE_SIZE = 1000; // the API never returns more rows than this at once
 const ITEM_COLUMNS = "id, user_id, category_id, title, memo, start_date, end_date, start_minute, end_minute, tags, is_done, visibility, sort_order, checklist, repeat_type, repeat_weekdays, repeat_until, created_at";
-const CATEGORY_COLUMNS = "id, user_id, name, color, visibility, is_visible, sort_order, created_at";
+const CATEGORY_COLUMNS = "id, user_id, name, color, visibility, is_visible, is_deleted, sort_order, created_at";
 const OVERRIDE_COLUMNS = "item_id, occurrence_date, title, memo, sort_order, is_done, is_deleted";
 
 export const PALETTE = ["#ea98ad", "#a0a4f8", "#9ecafc", "#fcd581", "#f0bfc0", "#ccbaf8", "#c8d2e2", "#9e9ea4"];
@@ -81,9 +81,11 @@ export function canOpen(id) {
     return calendar.visibility === "followers" && myFollow(id)?.status === "accepted";
 }
 
-export function categoriesOf(id) {
-    return store.categories.filter((row) => row.user_id === id)
-        .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at));
+// The categories someone has now. A deleted one stays in the store, because its
+// entries keep it (categoryOf); `withDeleted` lists those too, after the others.
+export function categoriesOf(id, withDeleted = false) {
+    return store.categories.filter((row) => row.user_id === id && (withDeleted || !row.is_deleted))
+        .sort((a, b) => a.is_deleted - b.is_deleted || a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at));
 }
 
 export function categoryOf(item) {
@@ -305,7 +307,7 @@ export async function removeItem(item) {
     }
     return async () => {
         const { created_at: unused, ...row } = item;
-        // its category may have been deleted in the meantime
+        // its category may be gone altogether in the meantime
         if (!store.categories.some((category) => category.id === row.category_id)) row.category_id = null;
         const [saved] = await write(supabase.from("calendar_items").insert(row).select(ITEM_COLUMNS));
         if (changes.length) await write(supabase.from("calendar_item_overrides").insert(changes).select("item_id"));
@@ -397,11 +399,10 @@ export async function saveCategory(id, values) {
     notify();
 }
 
+// Only marks it: its entries keep the category. Its month-grid filter is switched
+// back on, since there is no longer a switch to do that with.
 export async function removeCategory(id) {
-    await write(supabase.from("calendar_categories").delete().eq("id", id).select("id"));
-    store.categories = store.categories.filter((row) => row.id !== id);
-    await loadOwner(myId()); // the server moved its items to 카테고리 없음
-    notify();
+    await saveCategory(id, { is_deleted: true, is_visible: true });
 }
 
 export async function orderCategories(ids) {

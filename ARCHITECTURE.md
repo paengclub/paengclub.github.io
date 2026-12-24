@@ -248,8 +248,11 @@ Modelled on the Planit app's functions and layout (none of its artwork).
 - **Other people's entries come from `calendar_feed(owner)`**, which applies
   those rules and never returns memo, checklist or done. The function that does
   the work is `security definer`, in the unexposed `calendar_private` schema.
-- Deleting a category keeps its entries (`category_id` null); a trigger copies
-  the category's level to `calendar_items.visibility`, so nothing gets wider.
+- **Deleting a category only marks it** (`is_deleted`): its entries keep its name,
+  colour and level, and 모아보기 still lists it while it has any. `categoriesOf()`
+  leaves deleted ones out, so nothing new can go into them. If a row is really
+  deleted (SQL), `category_id` becomes null and a trigger copies the level to
+  `calendar_items.visibility`, so nothing gets wider.
 - **Repeats** are one row (`repeat_type`, weekdays, `repeat_until`), expanded
   on screen by `expand()`. One date's changes (done, title, memo, order,
   deleted) are a row in `calendar_item_overrides`; null = same as the item.

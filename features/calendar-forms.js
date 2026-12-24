@@ -387,6 +387,8 @@ function entryForm({ entry = null, only = false, day = null, end = day, category
         if (open[key]) focus();
     };
     const drawParts = () => {
+        // a new entry can't go into a category that was deleted meanwhile
+        if (!item && store.categories.find((other) => other.id === category)?.is_deleted) category = usualCategory();
         const row = store.categories.find((other) => other.id === category) || NO_CATEGORY;
         host.color(row.color);
         memo.hidden = !open.memo;
@@ -815,7 +817,7 @@ function openCategory(row) {
                 sheetHead(row ? "카테고리 수정" : "새 카테고리", {
                     left: closeButton(self),
                     right: row ? el("button", { type: "button", class: "text-action danger", text: "삭제", onclick: async () => {
-                        if (!await confirmSheet("카테고리를 삭제하시겠습니까?", "삭제", { text: "카테고리에 포함된 할 일은 삭제되지 않습니다. 공개 범위도 그대로 유지돼요." })) return;
+                        if (!await confirmSheet("카테고리를 삭제하시겠습니까?", "삭제", { text: "이미 있는 할 일은 이 카테고리의 이름, 색, 공개 범위를 그대로 유지해요. 새 할 일에는 더 이상 고를 수 없어요." })) return;
                         try {
                             await removeCategory(row.id);
                             self.close();
