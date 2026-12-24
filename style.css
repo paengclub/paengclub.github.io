@@ -3052,6 +3052,7 @@ h5.wiki-heading {
    and sit under the chips, which let clicks through */
 .cal-month {
     --chip: 18px;
+    isolation: isolate; /* for the mark below */
 }
 
 .cal-week {
@@ -6011,6 +6012,11 @@ html.has-sheet {
     overflow: hidden;
     overflow: clip;
     pointer-events: none;
+}
+
+/* the grey of the day one leaves was under its entries, and fades there */
+.leaving-layer:has(> .cal-day-mark) {
+    z-index: -1;
 }
 
 @keyframes cal-pop {
