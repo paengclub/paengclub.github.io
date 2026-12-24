@@ -17,7 +17,7 @@ import { el } from "/lib/dom.js";
 import { holidaysOn } from "/lib/holidays.js";
 import { EASE, calm, remember } from "/lib/motion.js";
 import { VERSION } from "/lib/version.js";
-import { chipGestures, dayRange, gestureActive, rowGestures, swipePages } from "/lib/gestures.js";
+import { chipGestures, closeRows, dayRange, gestureActive, rowGestures, swipePages } from "/lib/gestures.js";
 import {
     closeAllSheets, closeButton, confirmSheet, hideToast, keepFocus, openMenu, openSheet,
     redrawSheets, segmented, sheetOpen, toast
@@ -686,7 +686,9 @@ function card(entry, { sortable = false, open = null, move = null } = {}) {
         class: "cal-card", style: tint(entry), "data-move": entry.key, "data-sort": sortable ? entry.key : null, "data-swipe": mine ? "" : null
     }, [
         mine ? el("button", {
-            type: "button", class: "cal-card-behind", "data-behind": "", tabindex: "-1", "aria-hidden": "true", title: "삭제", onclick: () => deleteEntry(entry)
+            type: "button", class: "cal-card-behind", "data-behind": "", tabindex: "-1", "aria-hidden": "true", title: "삭제", onclick: async () => {
+                if (!await deleteEntry(entry)) closeRows();
+            }
         }, [icon("trash", 21)]) : null,
         el("div", { class: "cal-card-front" }, [
             el("button", {
