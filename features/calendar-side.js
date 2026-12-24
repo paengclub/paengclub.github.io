@@ -9,6 +9,15 @@ function head(title, action = null) {
     return el("header", {}, [el("h2", { text: title }), action]);
 }
 
+// A title that folds what is under it away. count says how much that is.
+function foldHead(title, { folded, count, run }, action) {
+    return el("header", {}, [
+        el("button", { type: "button", class: `cal-side-fold${folded ? " folded" : ""}`, "aria-expanded": String(!folded), "data-focus": `fold-${title}`, onclick: run }, [
+            el("h2", { text: title }), folded ? el("small", { text: String(count) }) : null, icon("next", 13)
+        ]), action
+    ]);
+}
+
 function personRow({ id, name, color, open, active, run }, together) {
     return el("button", {
         type: "button", class: `cal-side-row${active ? " active" : ""}`, "aria-pressed": String(active), disabled: together && !open ? "" : null,
@@ -36,9 +45,10 @@ function listRow({ name, label, note, hint, active, alert, run }) {
 }
 
 // people: { id, name, color, open, active, run }; onTogether null hides the switch;
-// categories: { row, run } or null for someone else's calendar;
+// categories: { row, run } or null for someone else's calendar; folded: only their
+// title, onFold turns that around;
 // lists and settings: { name (an icon), label, note, hint, active, alert, run }.
-export function drawSide({ people, together, onTogether, categories, onEditCategories, lists, settings }) {
+export function drawSide({ people, together, onTogether, categories, folded, onFold, onEditCategories, lists, settings }) {
     const action = (label, run, active = false) => el("button", {
         type: "button", class: `text-action${active ? " on" : ""}`, "aria-pressed": active ? "true" : null, "data-focus": `side-${label}`, text: label, onclick: run
     });
@@ -47,7 +57,10 @@ export function drawSide({ people, together, onTogether, categories, onEditCateg
             head("캘린더", onTogether ? action(together ? "함께 보는 중" : "함께 보기", onTogether, together) : null),
             ...people.map((person) => personRow(person, together))
         ]),
-        categories ? el("section", {}, [head("카테고리", action("편집", onEditCategories)), ...categories.map(categoryRow)]) : null,
+        categories ? el("section", {}, [
+            foldHead("카테고리", { folded, count: categories.length, run: onFold }, action("편집", onEditCategories)),
+            ...(folded ? [] : categories.map(categoryRow))
+        ]) : null,
         lists.length ? el("section", {}, [head("목록"), ...lists.map(listRow)]) : null,
         settings.length ? el("section", { class: "cal-side-foot" }, settings.map(listRow)) : null
     ]);

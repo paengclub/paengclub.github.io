@@ -42,6 +42,7 @@ import {
 
 const REFRESH_AFTER_MS = 1000;
 const LINGER_MS = 620; // a ticked entry stays this long in a list it no longer belongs to
+const FOLDED = "side-categories-folded"; // "1": the left column only has their title
 const CHIP_CLICK = "chip-click"; // what clicking an entry in the month does: "day" or "entry"
 
 const WITH_MOUSE = window.matchMedia("(hover: hover)"); // else chips let taps through
@@ -480,6 +481,11 @@ function sideMenu() {
             active: together ? together.has(id) : id === ownerId, run: () => pickPerson(id)
         })),
         categories: mine && canOpen(me) ? categoriesOf(me).map((row) => ({ row, run: () => saveCategory(row.id, { is_visible: !row.is_visible }).catch(failed) })) : null,
+        folded: localStorage.getItem(FOLDED) === "1",
+        onFold: () => {
+            localStorage.setItem(FOLDED, localStorage.getItem(FOLDED) === "1" ? "" : "1");
+            draw();
+        },
         onEditCategories: openCategories,
         lists: together || ownerId && canOpen(ownerId) ? [
             list("browse", "search", together ? "검색" : "모아보기", "", "단축키 /"),
@@ -643,8 +649,13 @@ function drawWeek(week, entries, shown, lines) {
 // The month never scrolls: every week is equally high and shows what fits. The
 // numbers are those of .cal-week in style.css: the date, then line by line.
 function linesFor(weeks) {
-    const [date, line] = !isPhone() ? [29, 20] : ROOMY.matches ? [31, 25] : [24, 21];
+    const [date, line] = !isPhone() ? [30, lineFor(weeks)] : ROOMY.matches ? [31, 25] : [24, 21];
     return Math.max(Math.floor((gridHeight / weeks.length - date) / line), 1);
+}
+
+// Wide screens: entries are as large as they can be while a day still shows five.
+function lineFor(weeks) {
+    return Math.min(Math.max(Math.floor((gridHeight / weeks.length - 30) / 5), 19), 25);
 }
 
 function drawWeeks(shown) {
@@ -669,6 +680,7 @@ function drawMonth() {
     grid.querySelector(`[data-day="${stop}"]`).tabIndex = 0;
 
     const node = el("div", {
+        style: isPhone() ? null : `--chip:${lineFor(weeks) - 3}px`,
         class: `cal-month${loading ? " loading" : ""}`, "aria-busy": String(loading), "data-keep": `${month.year}-${month.month}`,
         // the bars turn into the entries by themselves (catchGhosts), so that is a new scene
         "data-scene": `month-${month.year}-${month.month}-${together ? "all" : ownerId}${loading ? "-loading" : ""}`, onkeydown: dayKeys

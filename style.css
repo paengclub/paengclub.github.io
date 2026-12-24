@@ -3000,8 +3000,8 @@ h5.wiki-heading {
 }
 
 /* The month always fits: weeks are equally high, and drawWeeks() shows as many
-   entries as they have room for (29px for the date, 20px for each line; other
-   numbers on phones). Small on purpose: a busy day should show all it has. */
+   entries as they have room for (30px for the date and, on wide screens, --chip and
+   3px for each line, see lineFor()). */
 .cal-weeks {
     position: relative;
     display: flex;
@@ -3051,7 +3051,7 @@ h5.wiki-heading {
 /* one row for the numbers, then one per lane; the day buttons span them all
    and sit under the chips, which let clicks through */
 .cal-month {
-    --chip: 18px;
+    --chip: 20px;
     isolation: isolate; /* for the mark below */
 }
 
@@ -3061,7 +3061,7 @@ h5.wiki-heading {
     min-height: 0;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     grid-template-rows: 26px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
-    row-gap: 2px;
+    row-gap: 3px;
     border-top: 1px solid var(--cal-divider);
     overflow: hidden;
 }
@@ -3206,7 +3206,6 @@ h5.wiki-heading {
     position: fixed;
     z-index: 40;
     margin: 0;
-    line-height: 18px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
     pointer-events: none;
 }
@@ -3239,9 +3238,8 @@ h5.wiki-heading {
 /* grey bars that hop about until the entries arrive (lib/ghosts.js); --date is
    where the first line starts */
 .cal-ghosts {
-    --chip: 18px;
-    --gap: 2px;
-    --date: 29px;
+    --gap: 3px;
+    --date: 30px;
     position: absolute;
     inset: 0;
     overflow: hidden;
@@ -5005,6 +5003,37 @@ html.has-sheet {
     justify-content: space-between;
     min-height: 32px;
     padding: 0 4px 0 10px;
+}
+
+.cal-side-fold {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 32px;
+    margin-left: -10px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    color: var(--cal-sub);
+    background: transparent;
+}
+
+.cal-side-fold:hover {
+    color: var(--cal-text);
+}
+
+.cal-side-fold small {
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.cal-side-fold .icon {
+    rotate: 90deg;
+    transition: rotate 0.15s ease;
+}
+
+.cal-side-fold.folded .icon {
+    rotate: 0deg;
 }
 
 .cal-side h2 {
