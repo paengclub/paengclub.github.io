@@ -22,14 +22,14 @@ import {
     closeAllSheets, closeButton, confirmSheet, hideToast, keepFocus, openMenu, openSheet,
     redrawSheets, segmented, sheetOpen, toast
 } from "/lib/sheet.js";
-import { drawGhosts } from "/lib/ghosts.js";
+import { catchGhosts, drawGhosts } from "/lib/ghosts.js";
 import { ROOMY, WIDE, isPhone, onPhoneChange } from "/lib/device.js";
 import {
     WEEKDAYS, clock, dayLabel, expand, fitWeek, inkOn, inOrder, makeDay, packWeek, partsOf, plainEntry, relativeLabel,
     shiftMonth, spokenTime, toDateString, toDay, today, weeksOf
 } from "/lib/calendar-core.js";
 import {
-    NO_CATEGORY, calendarOf, canOpen, categoriesOf, categoryOf, createCalendar, displayName, endFollow, itemsOf, loadBase,
+    NO_CATEGORY, calendarOf, canOpen, categoriesOf, categoryOf, createCalendar, displayName, endFollow, followChanges, itemsOf, loadBase,
     loadOwner, markFresh, myFollow, myId, onStoreChange, overdueEntries, overridesOf, patchItems, pendingRequests,
     personColor, requestFollow, saveCalendar, saveCategory, saveOrder, setDone, somedayOf, store, useCurrentUser
 } from "/features/calendar-data.js";
@@ -38,7 +38,11 @@ import {
     openSharing, panelComposer, startNewEntry, visibilityOptions
 } from "/features/calendar-forms.js";
 
-const REFRESH_AFTER_MS = 5000;
+const REFRESH_AFTER_MS = 1000;
+const LINGER_MS = 620; // a ticked entry stays this long in a list it no longer belongs to
+const CHIP_CLICK = "chip-click"; // what clicking an entry in the month does: "day" or "entry"
+
+const WITH_MOUSE = window.matchMedia("(hover: hover)"); // else chips let taps through
 
 let shell = null;
 let view = "month"; // phones only; wide screens always show the month
@@ -62,6 +66,9 @@ let daySheet = null;
 let loadError = false;
 let loadedAt = 0;
 let stopListening = null;
+let stopFollowing = null;
+let following = null; // whose changes
+const lingering = new Map(); // item id -> its timer
 
 function isMine() {
     return !together && Boolean(ownerId) && ownerId === myId();
@@ -159,6 +166,14 @@ function refreshOnReturn() {
     if (Date.now() - loadedAt > REFRESH_AFTER_MS) reload();
 }
 
+// Hears from my other devices, for as long as the calendar is on screen.
+function follow(user) {
+    if (user === following) return;
+    stopFollowing?.();
+    stopFollowing = user ? followChanges() : null;
+    following = user;
+}
+
 // --- moving around ---
 
 function goMonth(by) {
@@ -185,6 +200,31 @@ function selectDay(day) {
     }
     draw();
     if (isPhone() && !daySheet) openDaySheet();
+}
+
+// Clicking an entry in the month (wide screens): the day it was clicked on, where it
+// lights up for a moment, or the entry itself, whichever was chosen.
+function chipOpensEntry() {
+    return localStorage.getItem(CHIP_CLICK) === "entry";
+}
+
+function openChip(entry, day) {
+    if (chipOpensEntry() || day === null) {
+        (entry.item.user_id === myId() ? editEntry : openDetail)(entry);
+        return;
+    }
+    if (day !== selected || panel !== "day") selectDay(day);
+    const found = shell.querySelector(`.cal-panel .cal-card[data-move="${CSS.escape(entry.key)}"]`);
+    found?.scrollIntoView({ block: "nearest" });
+    if (!calm()) found?.querySelector(".cal-card-front").animate([{ scale: 1 }, { scale: 1.03 }, { scale: 1 }], { duration: 320, easing: "ease-out" });
+}
+
+function chooseChipClick(anchor) {
+    const choice = (value, label) => ({ label, active: value === (chipOpensEntry() ? "entry" : "day"), run: () => {
+        localStorage.setItem(CHIP_CLICK, value);
+        draw();
+    } });
+    openMenu(anchor, "일정을 클릭하면", [choice("day", "그 날짜를 오른쪽에 보기"), choice("entry", "일정을 바로 열기")]);
 }
 
 // Holding a day: straight to a new entry.
@@ -409,6 +449,7 @@ function sideMenu() {
         settings: [
             me && { name: "people", label: "팔로우", note: requests ? `요청 ${requests}` : "", alert: true, active: false, run: () => openFollows(reload) },
             mine && canOpen(me) && { name: "eye", label: "공개 설정", note: VISIBILITY[calendarOf(me).visibility].label, active: false, run: openSharing },
+            WITH_MOUSE.matches && { name: "pointer", label: "일정 클릭", note: chipOpensEntry() ? "바로 열기" : "날짜 보기", active: false, run: (event) => chooseChipClick(event.currentTarget) },
             { name: "info", label: "버전 정보", note: updateWaiting() ? "업데이트" : VERSION, alert: updateWaiting(), active: false, run: openVersion }
         ].filter(Boolean)
     });
@@ -425,6 +466,7 @@ function openMore(anchor) {
         mine && { label: "카테고리 편집", run: openCategories },
         myId() && { label: "팔로우", note: requests ? `요청 ${requests}` : "", run: () => openFollows(reload) },
         mine && { label: "공개 설정", run: openSharing },
+        WITH_MOUSE.matches && { label: "일정 클릭", note: chipOpensEntry() ? "바로 열기" : "날짜 보기", run: () => chooseChipClick(anchor) },
         { label: "버전 정보", note: updateWaiting() ? "업데이트" : VERSION, run: openVersion }
     ]);
 }
@@ -586,7 +628,8 @@ function drawMonth() {
 
     const node = el("div", {
         class: `cal-month${loading ? " loading" : ""}`, "aria-busy": String(loading), "data-keep": `${month.year}-${month.month}`,
-        "data-scene": `month-${month.year}-${month.month}-${together ? "all" : ownerId}`, onkeydown: dayKeys
+        // the bars turn into the entries by themselves (catchGhosts), so that is a new scene
+        "data-scene": `month-${month.year}-${month.month}-${together ? "all" : ownerId}${loading ? "-loading" : ""}`, onkeydown: dayKeys
     }, [
         el("div", { class: "cal-weekdays", "aria-hidden": "true" }, WEEKDAYS.map((label) => el("span", { text: label }))),
         grid
@@ -603,9 +646,9 @@ function drawMonth() {
     if (!isPhone()) {
         const find = (key) => entriesBetween(weeks[0], weeks[weeks.length - 1] + 6).find((entry) => entry.key === key);
         chipGestures(grid, {
-            onOpen: (key) => {
+            onOpen: (key, day) => {
                 const entry = find(key);
-                if (entry) (entry.item.user_id === myId() ? editEntry : openDetail)(entry);
+                if (entry) openChip(entry, day);
             },
             onMove: (key, by) => {
                 const { item, start, end } = find(key);
@@ -663,8 +706,9 @@ function card(entry, { sortable = false, open = null, move = null } = {}) {
             ]),
             checkable ? el("button", {
                 type: "button", class: "cal-card-check", role: "checkbox", "aria-checked": String(entry.done), "aria-label": `${entry.title} 완료`,
-                "data-focus": `done-${entry.key}`, onclick: () => {
+                "data-focus": `done-${entry.key}`, onclick: (event) => {
                     if (!entry.done) navigator.vibrate?.(8);
+                    if (event.currentTarget.closest(".cal-results")) linger(item.id);
                     setDone(entry, !entry.done).catch(failed);
                 }
             }, [el("span", {
@@ -813,20 +857,30 @@ async function patch(patches, message) {
     }
 }
 
+// Ticked in a list that only has open entries: it shows the tick before it leaves.
+function linger(id) {
+    clearTimeout(lingering.get(id));
+    lingering.set(id, setTimeout(() => {
+        lingering.delete(id);
+        draw();
+    }, calm() ? 0 : LINGER_MS));
+}
+
 function lateList() {
     const now = today();
-    const entries = overdueEntries(now);
-    const list = el("div", { class: "cal-results", "data-scroll": "", "data-keep": "late", "data-scene": "late", "data-scene-in": "" }, [
-        entries.length ? el("div", { class: "cal-list-head", "data-move": "head" }, [
+    const shown = overdueEntries(now, lingering);
+    const entries = shown.filter((entry) => !entry.done);
+    const list = el("div", { class: "cal-results", "data-scroll": "", "data-keep": "late", "data-scene": "late", "data-scene-in": "", "data-calm": "" }, [
+        shown.length ? el("div", { class: "cal-list-head", "data-move": "head" }, [
             el("p", { class: "cal-count", text: `끝내지 않은 일 ${entries.length}개` }),
-            el("button", { type: "button", class: "text-action", text: "모두 완료", onclick: async () => {
+            el("button", { type: "button", class: "text-action", text: "모두 완료", disabled: entries.length ? null : "", onclick: async () => {
                 if (!await confirmSheet(`${entries.length}개를 모두 완료할까요?`, "모두 완료", { danger: false })) return;
                 patch(entries.map(({ item }) => ({ item, values: { is_done: true } })), "모두 완료했어요");
             } })
         ]) : el("p", { class: "empty-line", text: "지난 할 일을 모두 끝냈어요" }),
-        ...[...groupByDay(entries, (entry) => entry.end)].map(([day, group]) => dayGroup(day, group.map((entry) => card(entry)), {
+        ...[...groupByDay(shown, (entry) => entry.end)].map(([day, group]) => dayGroup(day, group.map((entry) => card(entry)), {
             late: true,
-            action: el("button", { type: "button", class: "text-action", text: "미루기", "data-focus": `later-${day}`, onclick: () => patch(group.map(({ item, start, end }) => ({
+            action: el("button", { type: "button", class: "text-action", text: "미루기", "data-focus": `later-${day}`, onclick: () => patch(group.filter((entry) => !entry.done).map(({ item, start, end }) => ({
                 item, values: { start_date: toDateString(now), end_date: toDateString(now + end - start) }
             })), "오늘로 옮겼어요") })
         }))
@@ -865,7 +919,7 @@ function browseParts() {
         }
     });
     if (searchInput.value !== browse.query) searchInput.value = browse.query;
-    const list = el("div", { class: "cal-results cal-browse", "data-scroll": "", "data-keep": "browse" });
+    const list = el("div", { class: "cal-results cal-browse", "data-scroll": "", "data-keep": "browse", "data-calm": "" });
     fillBrowse(false, list);
     rowGestures(list, () => {});
     return [searchInput, list];
@@ -911,7 +965,7 @@ function showDay(day) {
 
 function filteredEntries() {
     const all = itemsOf(ownerId);
-    const byStatus = all.filter((item) => browse.status === "all" || (!item.repeat_type && item.is_done === (browse.status === "done")));
+    const byStatus = all.filter((item) => browse.status === "all" || lingering.has(item.id) || (!item.repeat_type && item.is_done === (browse.status === "done")));
     const inCategory = (item, id) => id === undefined || (item.category_id ?? null) === id;
     const hasTag = (item, tag) => tag === null || item.tags.includes(tag);
     const pick = (values) => {
@@ -1066,6 +1120,8 @@ function draw() {
         return;
     }
     const play = remember(shell);
+    const land = catchGhosts();
+    const scene = shell.querySelector(".cal-month")?.dataset.scene;
     const kept = new Map([...shell.querySelectorAll("[data-keep]")].map((node) => [node.dataset.keep, [node.scrollTop, node.scrollLeft]]));
     const open = waiting() || together !== null || (ownerId !== null && canOpen(ownerId));
     const failedToLoad = loadError && shownOwners().some((id) => !store.owners.has(id));
@@ -1091,6 +1147,8 @@ function draw() {
     }
     fitHeight();
     play();
+    const now = shell.querySelector(".cal-month");
+    if (now && scene === `${now.dataset.scene}-loading`) land(now.querySelector(".cal-weeks"));
     writeUrl(view === "month");
     redrawSheets();
 }
@@ -1150,6 +1208,7 @@ export function cleanupCalendar() {
     if (!stopListening) return;
     stopListening();
     stopListening = null;
+    follow(null);
     closeAllSheets();
     hideToast();
     writeUrl(false);
@@ -1173,6 +1232,7 @@ export function renderCalendar(next = "month") {
         composer = null;
         shell = null;
     }
+    follow(myId());
     if (shell?.isConnected && stopListening) {
         if (again) scrollToTop();
         closeAllSheets();

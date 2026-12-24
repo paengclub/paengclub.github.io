@@ -6,7 +6,7 @@
 // calendar_feed(), which applies the visibility rules on the server and leaves
 // out memo, checklist and done (migrations/20261223_calendar_v2.sql).
 import { supabase } from "/supabaseClient.js";
-import { getCurrentSession } from "/features/auth.js";
+import { getCurrentSession, sessionReady } from "/features/auth.js";
 import { plainEntry } from "/lib/calendar-core.js";
 import { readSnapshot, writeSnapshot } from "/lib/snapshot.js";
 
@@ -224,6 +224,74 @@ function byItem(list) {
     return map;
 }
 
+// --- my other devices ---
+
+// After every save this device says "changed" on a channel that all of mine listen
+// to, and they load my calendar again. The message says nothing else, and the name
+// of the channel comes from an id that only the signed-in user gets to see.
+let channel = null;
+let telling = null;
+
+async function channelName() {
+    const secret = getCurrentSession()?.user?.identities?.[0]?.identity_id;
+    if (!secret) return null;
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`calendar ${secret}`));
+    return `calendar-${[...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function tellOthers() {
+    clearTimeout(telling); // a new order is many saves
+    telling = setTimeout(() => {
+        channel?.send({ type: "broadcast", event: "changed", payload: {} })?.catch?.(() => {}); // they also load when they are opened
+    }, 60);
+}
+
+function fingerprint() {
+    const own = mine();
+    const sorted = (list) => list.map((row) => JSON.stringify(row)).sort();
+    return JSON.stringify([store.people, store.calendars, store.follows, sorted(store.categories), sorted(own?.items || []),
+        sorted([...(own?.overrides.values() || [])].flatMap((dates) => [...dates.values()]))]);
+}
+
+async function loadChanges() {
+    const user = store.user;
+    const before = fingerprint();
+    try {
+        const loaded = await Promise.all([loadBase(), loadOwner(user)]);
+        if (loaded.every(Boolean) && user === store.user && fingerprint() !== before) notify();
+    } catch (error) {
+        console.error("calendar refresh failed:", error.message); // the next one will do
+    }
+}
+
+// Listens until the function it returns is called.
+export function followChanges() {
+    let own = null;
+    let stopped = false;
+    let soon = null;
+    let joined = false;
+    const changed = () => {
+        clearTimeout(soon);
+        soon = setTimeout(loadChanges, 60);
+    };
+    // an old sign-in has to be renewed before the server lets it in
+    sessionReady().then(channelName).then((name) => {
+        if (!name || stopped) return;
+        own = supabase.channel(name).on("broadcast", { event: "changed" }, changed).subscribe((status) => {
+            if (status !== "SUBSCRIBED") return;
+            if (joined) changed(); // back after a break: something may have been missed
+            joined = true;
+        });
+        channel = own;
+    }).catch((error) => console.error("calendar channel failed:", error.message));
+    return () => {
+        stopped = true;
+        clearTimeout(soon);
+        if (own) supabase.removeChannel(own);
+        if (channel === own) channel = null;
+    };
+}
+
 // --- saving ---
 
 // Row-level security skips rows it refuses without raising an error, so a write
@@ -233,6 +301,7 @@ async function write(query) {
     try {
         const result = await rows(query);
         if (result.length === 0) throw new Error("no rows were changed");
+        tellOthers();
         return result;
     } catch (error) {
         console.error("calendar save failed:", error.message);
@@ -252,7 +321,9 @@ function inTurn(key, task) {
 
 function putItem(item) {
     const own = mine();
-    own.items = [...own.items.filter((row) => row.id !== item.id), item];
+    const known = own.items.some((row) => row.id === item.id);
+    // in its own place, or lists would swap it with its neighbours
+    own.items = known ? own.items.map((row) => (row.id === item.id ? item : row)) : [...own.items, item];
 }
 
 function putOverride(row) {
@@ -508,8 +579,9 @@ export function somedayOf(id) {
 }
 
 // Unfinished and past. Repeating items are left out: each date is its own.
-export function overdueEntries(now) {
-    return itemsOf(myId()).filter((item) => item.start_date && !item.repeat_type && !item.is_done)
+// also: ids of finished ones to include.
+export function overdueEntries(now, also = new Set()) {
+    return itemsOf(myId()).filter((item) => item.start_date && !item.repeat_type && (!item.is_done || also.has(item.id)))
         .map(plainEntry).filter((entry) => entry.end < now)
         .sort((a, b) => a.end - b.end);
 }

@@ -287,7 +287,13 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   `lib/snapshot.js` (`store.stale`), and `reload()` replaces it. Every change is
   written back shortly after. It is cleared on sign-out; without a connection the
   sign-in and the snapshot both stay. Without a snapshot the empty month is drawn
-  (`waiting()`), with grey bars hopping about (`lib/ghosts.js`).
+  (`waiting()`), with grey bars hopping about that fly to
+  the entries once those are there (`lib/ghosts.js`).
+- **My other devices follow at once**: each save says "changed" on a Realtime
+  broadcast channel (`tellOthers()`), and the others load again
+  (`followChanges()`). Nothing about the entries is in the message; the channel's
+  name is a hash of an id only the user can see. A device that was asleep loads
+  when it comes back.
 - **Show first, save after**: done, order, delete, category and follow changes
   are drawn at once and put back if the save fails. Only the composer waits, so
   that typed text is never lost.
@@ -305,7 +311,7 @@ Modelled on the Planit app's functions and layout (none of its artwork).
 - **Wide screens**: from 1200px three columns (`calendar-side.js`, month, day
   panel); below that people are a strip and the rest is behind •••. The right
   panel shows the day or one of the lists (`panel`), never a sheet. The form at
-  its bottom is `panelComposer()`; new entries never open a dialog there. A chip opens its entry and can be dragged to another day
+  its bottom is `panelComposer()`; new entries never open a dialog there. A click on a chip shows that day, or opens the entry (`localStorage` `chip-click`); it can be dragged to another day
   (`chipGestures`; not single dates of a repeat). Keys: T, N, /, ← →, Esc.
 - Choosing the chosen day again starts a new entry (on wide screens: moves to
   the form). Order is always by hand

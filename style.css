@@ -3170,7 +3170,7 @@ h5.wiki-heading {
     border-radius: 6px;
     color: var(--ink);
     background: var(--cat);
-    font-weight: 600;
+    font-weight: 500;
     text-overflow: ellipsis;
 }
 
@@ -3244,6 +3244,11 @@ h5.wiki-heading {
     background: var(--cal-ghost);
     transition: top 0.42s var(--hop), left 0.42s var(--hop), width 0.42s var(--hop);
     --hop: cubic-bezier(0.34, 1.35, 0.64, 1);
+}
+
+/* on their way to the entries */
+.cal-ghosts.landing i {
+    transition: none;
 }
 
 /* day panel: a white sheet lying over the month's right edge; its shadow falls
@@ -4908,7 +4913,7 @@ html.has-sheet {
     scrollbar-width: thin;
 }
 
-.cal-panel > .cal-results:has(> .cal-card) {
+.cal-panel > .cal-results:has(> .cal-card:not(.leaving)) {
     gap: 8px;
 }
 
@@ -5271,7 +5276,7 @@ html.has-sheet {
     gap: 14px;
 }
 
-.sheet-body > .cal-results:has(> .cal-card) {
+.sheet-body > .cal-results:has(> .cal-card:not(.leaving)) {
     gap: 8px;
 }
 
@@ -5859,7 +5864,8 @@ body {
         overscroll-behavior: contain;
     }
 
-    .cal-shell > .cal-results:has(> .cal-card) {
+    /* not a leaving one: it lies in the list itself for a moment, and would change the gaps */
+    .cal-shell > .cal-results:has(> .cal-card:not(.leaving)) {
         gap: 8px;
     }
 
@@ -5971,11 +5977,21 @@ body {
     .cal-holiday,
     .cal-more {
         text-align: center;
+    }
+
+    /* Too long: the text breaks between two characters, and what comes after is on a
+       line below that nobody sees. So no character is ever cut in half. */
+    .cal-chip,
+    .cal-holiday {
+        white-space: normal;
+        word-break: break-all;
+        line-break: anywhere;
         text-overflow: clip;
     }
 
     .cal-chip {
         border-radius: 4px;
+        font-weight: 600;
     }
 
     .cal-more {
@@ -6060,7 +6076,7 @@ body {
     }
 
     .sheet.popup .sheet-panel {
-        width: min(100%, 288px);
+        width: min(100%, 304px);
         border-radius: 20px;
         transition: opacity 0.15s ease-in, transform 0.15s ease-in;
         animation: sheet-pop 0.18s ease-out;
@@ -6199,6 +6215,7 @@ body {
 
     .cal-chip {
         border-radius: 6px;
+        white-space: nowrap;
         text-overflow: ellipsis;
     }
 
