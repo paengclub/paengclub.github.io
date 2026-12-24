@@ -23,6 +23,19 @@
                 window.addEventListener("storage", window.applyTheme); // chosen in another tab
             })();
         </script>
+        <!-- the installed app: start with the screen of last time (settleScreen in lib/device.js) -->
+        <script>
+            try {
+                var fit = JSON.parse(localStorage.getItem("screen-fit"));
+                var installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+                if (installed && fit && fit.width === innerWidth && Math.abs(fit.height - innerHeight) < 120) {
+                    ["top", "bottom", "height"].forEach(function (name) {
+                        document.documentElement.style.setProperty("--last-" + name, fit[name] + "px");
+                    });
+                    document.documentElement.classList.add("fitting");
+                }
+            } catch (error) { /* private mode */ }
+        </script>
         <title>PaengClub</title>
         <link rel="icon" href="images/favicon.ico">
         <!-- installable as an app: manifest.webmanifest + the iOS equivalents -->
@@ -59,6 +72,7 @@
         <link rel="modulepreload" href="/features/calendar-side.js">
         <link rel="modulepreload" href="/lib/holidays.js">
         <link rel="modulepreload" href="/lib/motion.js">
+        <link rel="modulepreload" href="/lib/ghosts.js">
         <link rel="modulepreload" href="/lib/version.js">
         <link rel="modulepreload" href="/lib/gestures.js">
         <link rel="modulepreload" href="/features/calendar-data.js">

@@ -43,6 +43,7 @@ codebase without reading every file.
   snapshot.js    my calendar as this device last saw it (localStorage)
   supabase.js    supabase-js itself, vendored; how to update is at its top
   sheet.js       bottom sheets / dialogs / menus / confirms / toasts (one component)
+  ghosts.js      the grey bars in a month that is still loading
   motion.js      animates between two drawings of a page (data-scene/-move/-watch)
   gestures.js    touch: month paging that follows the finger, swipe-to-reveal, hold-to-reorder;
                  dayRange (drag across days, mouse too)
@@ -286,7 +287,7 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   `lib/snapshot.js` (`store.stale`), and `reload()` replaces it. Every change is
   written back shortly after. It is cleared on sign-out; without a connection the
   sign-in and the snapshot both stay. Without a snapshot the empty month is drawn
-  (`waiting()`).
+  (`waiting()`), with grey bars hopping about (`lib/ghosts.js`).
 - **Show first, save after**: done, order, delete, category and follow changes
   are drawn at once and put back if the save fails. Only the composer waits, so
   that typed text is never lost.
@@ -324,6 +325,10 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   `.turn-cover` hides the page on a phone on its side. The layout underneath stays
   the phone one, so nothing typed is lost. Don't set `orientation` in the
   manifest: that would lock tablets too.
+- **Same heights from the first frame.** iPhones report the safe areas of an
+  installed app only after it is on screen, so `settleScreen()` keeps the sizes
+  (`localStorage` `screen-fit`) and `index.html` starts with them (`.fitting`, for
+  1.5s). Use `--inset-top`/`--inset-bottom` for what is there at the start.
 - **In the phone layout** the site is mostly 캘린더: `.tab-bar` at the bottom holds its five
   views, and every other page is reached through 전체, which reads the list from
   the wide navigation. In those views the header is hidden and nothing scrolls but

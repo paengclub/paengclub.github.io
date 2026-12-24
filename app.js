@@ -13,7 +13,7 @@ import {cleanupCalendar, renderCalendar} from "/features/calendar.js";
 import {initInstallGuide} from "/features/install.js";
 import {initTheme} from "/features/theme.js";
 import {initUpdates} from "/features/update.js";
-import {isPhone, keepUpright, onPhoneChange} from "/lib/device.js";
+import {isPhone, keepUpright, onPhoneChange, settleScreen} from "/lib/device.js";
 
 document.body.onload = init;
 // Landing page: 3 (디데이) for guests, 11 (캘린더) once signed in — see init().
@@ -90,6 +90,7 @@ async function init() {
     // Resolve the auth session before the first render so a tab paints once
     // (owner controls vs. login known up front) instead of rendering as a
     // guest and then re-rendering the whole page once the session resolves.
+    settleScreen();
     await initAuth(function() {
         if (current_rendered_page in VIEWS || [4, 6, 8, 9, 10].includes(current_rendered_page)) myRenderFunction();
     }, myRenderFunction);

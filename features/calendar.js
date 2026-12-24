@@ -22,6 +22,7 @@ import {
     closeAllSheets, closeButton, confirmSheet, hideToast, keepFocus, openMenu, openSheet,
     redrawSheets, segmented, sheetOpen, toast
 } from "/lib/sheet.js";
+import { drawGhosts } from "/lib/ghosts.js";
 import { ROOMY, WIDE, isPhone, onPhoneChange } from "/lib/device.js";
 import {
     WEEKDAYS, clock, dayLabel, expand, fitWeek, inkOn, inOrder, makeDay, packWeek, partsOf, plainEntry, relativeLabel,
@@ -186,7 +187,7 @@ function selectDay(day) {
     if (isPhone() && !daySheet) openDaySheet();
 }
 
-// Holding a day, or the + in it: straight to a new entry.
+// Holding a day: straight to a new entry.
 function addTo(day) {
     panel = "day";
     selected = day;
@@ -525,11 +526,10 @@ function drawWeek(week, entries, shown, lines) {
                 tabindex: "-1",
                 "aria-label": [`${dayLabel(day)}`, day === now ? "오늘" : "", names[column], `할 일 ${own.length}개`].filter(Boolean).join(", "),
                 "aria-pressed": String(day === selected),
-                onclick: (event) => (event.target.closest("[data-add]") ? addTo(day) : selectDay(day))
+                onclick: () => selectDay(day)
             }, [
                 day === selected ? el("i", { class: "cal-day-mark", "data-move": `mark-${day}` }) : null,
-                el("span", { text: String(partsOf(day).date) }),
-                !phone && isMine() ? el("b", { class: "cal-day-add", "data-add": "", title: "이 날에 추가", text: "+" }) : null
+                el("span", { text: String(partsOf(day).date) })
             ]);
         }),
         // on phones taps go through to the day underneath
@@ -556,14 +556,18 @@ function drawWeek(week, entries, shown, lines) {
     ]);
 }
 
+// The month never scrolls: every week is equally high and shows what fits. The
+// numbers are those of .cal-week in style.css: the date, then line by line.
+function linesFor(weeks) {
+    const [date, line] = isPhone() && !ROOMY.matches ? [24, 21] : [33, 25];
+    return Math.max(Math.floor((gridHeight / weeks.length - date) / line), 1);
+}
+
 function drawWeeks(shown) {
     const weeks = weeksOf(shown);
     const entries = entriesBetween(weeks[0], weeks[weeks.length - 1] + 6)
         .filter((entry) => !isMine() || categoryOf(entry.item).is_visible !== false);
-    // The month never scrolls: every week is equally high and shows what fits. The
-    // numbers are those of .cal-week in style.css: the date, then line by line.
-    const [date, line] = isPhone() && !ROOMY.matches ? [24, 21] : [33, 25];
-    const lines = Math.max(Math.floor((gridHeight / weeks.length - date) / line), 1);
+    const lines = linesFor(weeks);
     return el("div", { class: "cal-weeks" }, weeks.map((week) => drawWeek(week, entries, shown, lines)));
 }
 
@@ -571,6 +575,7 @@ function drawMonth() {
     const weeks = weeksOf(month);
     const loading = waiting() || shownOwners().some((id) => !store.owners.has(id));
     const grid = drawWeeks(month);
+    if (loading && !grid.querySelector(".cal-chip")) grid.append(drawGhosts(weeks.length, Math.min(linesFor(weeks), 2)));
     if (slide) grid.classList.add(slide > 0 ? "from-right" : "from-left");
     slide = 0;
 

@@ -2698,6 +2698,7 @@ h5.wiki-heading {
     --cal-blue: #127acf;
     --cal-primary: #2196f3;
     --cal-selected: #f1f1f3;
+    --cal-ghost: #e4e5ea;
     --cal-field: #f2f4fa;
     --cal-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
     --cal-lift: 0 4px 16px rgba(0, 0, 0, 0.18); /* a row being dragged */
@@ -2725,6 +2726,7 @@ h5.wiki-heading {
     --cal-weekday: #8f9095;
     --cal-blue: #4a9fe8;
     --cal-selected: #282929;
+    --cal-ghost: #3a3b3c;
     --cal-field: #333333;
     --cal-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
     --cal-lift: 0 4px 16px rgba(0, 0, 0, 0.5);
@@ -3076,40 +3078,6 @@ h5.wiki-heading {
     line-height: 1;
 }
 
-/* adds to that day; shows up under the mouse */
-.cal-day-add {
-    position: absolute;
-    top: 4px;
-    right: 5px;
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    padding-bottom: 2px;
-    border-radius: 8px;
-    color: var(--app-text-soft);
-    background: var(--cal-bg);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
-    font-size: 17px;
-    font-weight: 500;
-    line-height: 1;
-    opacity: 0;
-    transition: opacity 0.12s ease;
-}
-
-.cal-day-add:hover {
-    color: #ffffff;
-    background: var(--cal-primary);
-}
-
-.cal-day:hover .cal-day-add {
-    opacity: 1;
-}
-
-.moving .cal-day-add {
-    opacity: 0;
-}
-
 .cal-day.red {
     color: var(--cal-red);
 }
@@ -3255,17 +3223,27 @@ h5.wiki-heading {
     opacity: 0.4;
 }
 
-/* placeholder bars until the entries arrive */
-.cal-month.loading .cal-day:nth-child(3n + 1)::after {
-    content: "";
+/* grey bars that hop about until the entries arrive (lib/ghosts.js); --date is
+   where the first line starts */
+.cal-ghosts {
+    --chip: 22px;
+    --date: 32px;
     position: absolute;
-    top: 30px;
-    right: 4px;
-    left: 4px;
-    height: 18px;
-    border-radius: 4px;
-    background: var(--cal-selected);
-    animation: cal-wait 0.7s ease-in-out infinite alternate;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.cal-ghosts i {
+    position: absolute;
+    top: calc(100% / var(--weeks) * var(--week) + var(--date) + var(--lane) * (var(--chip) + 3px));
+    left: calc(100% / 7 * var(--from) + 4px);
+    width: calc(100% / 7 * var(--span) - 8px);
+    height: var(--chip);
+    border-radius: 6px;
+    background: var(--cal-ghost);
+    transition: top 0.42s var(--hop), left 0.42s var(--hop), width 0.42s var(--hop);
+    --hop: cubic-bezier(0.34, 1.35, 0.64, 1);
 }
 
 /* day panel: a white sheet lying over the month's right edge; its shadow falls
@@ -4831,7 +4809,8 @@ html.has-sheet {
     background: color-mix(in srgb, var(--cat) 11%, var(--cal-tint-base));
     overflow: hidden auto;
     scrollbar-width: none;
-    transition: background 0.2s ease, box-shadow 0.15s ease;
+    /* not the ring: a redraw takes the focus away for a moment, and it would blink */
+    transition: background 0.2s ease;
 }
 
 .cal-add-form:focus-within {
@@ -5367,7 +5346,7 @@ html.has-sheet {
     transition: background 0.12s ease, border-radius 0.12s ease;
 }
 
-.cal-day:active:not(.picked):not(:has(.cal-day-add:active)) {
+.cal-day:active:not(.picked) {
     background: var(--cal-selected);
 }
 
@@ -5718,7 +5697,17 @@ body {
 @media (max-width: 767px), (max-width: 999px) and (orientation: portrait),
     (max-device-width: 500px), (max-device-height: 500px) {
     :root {
-        --tabbar: calc(56px + env(safe-area-inset-bottom));
+        --inset-top: env(safe-area-inset-top);
+        --inset-bottom: env(safe-area-inset-bottom);
+        --tabbar: calc(56px + var(--inset-bottom));
+    }
+
+    /* An installed app starts before the phone tells how much its bars take. Until
+       then the sizes of last time hold (index.html, settleScreen in lib/device.js),
+       so that nothing changes its height. */
+    :root.fitting {
+        --inset-top: var(--last-top);
+        --inset-bottom: var(--last-bottom);
     }
 
     button,
@@ -5762,7 +5751,7 @@ body {
         z-index: 10;
         display: flex;
         height: var(--tabbar);
-        padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+        padding: 0 max(4px, env(safe-area-inset-right)) var(--inset-bottom) max(4px, env(safe-area-inset-left));
         border-top: 1px solid var(--app-line);
         background: var(--app-tabbar);
     }
@@ -5826,8 +5815,20 @@ body {
         gap: 0;
         height: auto;
         min-height: 0;
-        padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+        padding: var(--inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
         background: var(--cal-bg);
+    }
+
+    .fitting .tab-bar {
+        top: calc(var(--last-height) - var(--tabbar));
+        bottom: auto;
+    }
+
+    .fitting .cal-shell,
+    .fitting .cal-shell:has(.cal-frame) {
+        bottom: auto;
+        height: calc(var(--last-height) - var(--tabbar));
+        animation: none;
     }
 
     /* nothing here scrolls or bounces but the lists */
@@ -5937,6 +5938,15 @@ body {
 
     .cal-weekdays span {
         padding: 0;
+    }
+
+    .cal-ghosts {
+        --chip: 18px;
+        --date: 23px;
+    }
+
+    .cal-ghosts i {
+        border-radius: 4px;
     }
 
     /* 24px for the date, 21px for each line */
@@ -6153,7 +6163,12 @@ body {
         font-size: 13px;
     }
 
-    /* the numbers of drawWeeks() */
+    .cal-ghosts {
+        --chip: 22px;
+        --date: 31px;
+    }
+
+    /* the numbers of linesFor() */
     .cal-week {
         --chip: 22px;
         grid-template-rows: 28px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
@@ -6215,10 +6230,6 @@ body {
     /* chips are too small to hit: taps choose the day, its cards open the entry */
     .cal-chip[data-chip] {
         pointer-events: none;
-    }
-
-    .cal-day-add {
-        display: none;
     }
 
     .nav-buttons,
