@@ -284,8 +284,9 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   `data-keep` keys so focus and scroll positions survive that.
 - The month grid: day cells are full-height buttons; chips are laid over them in
   lanes with `pointer-events: none`. The month scrolls when a week overflows.
-- **Taking an entry to another day** (`carry.js`): a card is dragged out of the
-  day panel or popup, never a chip of the month. Another finger or ← → turns the month
+- **Taking an entry to another day** (`carry.js`): a lifted card follows
+  the hand, sorts while it is among the others, and is taken out of the day panel or
+  popup once it sticks out of the list by `OUT` on any side, never a chip of the month. Another finger or ← → turns the month
   meanwhile, which must not redraw the list (`turn`). Beside the day it is
   put down on a small dialog (`.sheet-tip`) asks 이동 or 복사; nothing changes before
   that. One date of a repeat becomes an entry of its own. What it does is in
