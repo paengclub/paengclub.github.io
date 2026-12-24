@@ -5798,8 +5798,15 @@ body {
         flex: 1;
     }
 
+    /* in the middle of what the bars leave */
     .cal-notice {
+        flex: 1;
+        justify-content: safe center;
+        min-height: 0;
+        padding: 20px;
+        border-radius: 0;
         box-shadow: none;
+        overflow: hidden auto;
     }
 
     .cal-toolbar {
@@ -5872,7 +5879,7 @@ body {
 
     .cal-chip,
     .cal-holiday {
-        margin: 0 1px;
+        margin: 0 1.5px;
         padding: 0 2px;
         font-size: 10px;
         letter-spacing: -0.03em;

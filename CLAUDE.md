@@ -22,6 +22,7 @@ Must-knows:
 - Calendar date/repeat/layout logic has tests: `node --test` from the repo root.
 - **Every push gets a version**: add a release at the top of `lib/version.js`
   (what users notice, in Korean). Installed apps update themselves by it.
+  Go up slowly: 1.7.1, 1.7.2, …; 1.x.0 only for a whole new part of the site.
 - Workflow: commit + push to `main-v2` right after a change (that's the deploy).
   Verify observable changes in the browser preview first. Never bust a module's
   cache with a `?v=` query (breaks `app.js ⇄ features/timer.js` identity).
