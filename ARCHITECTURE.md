@@ -47,6 +47,7 @@ codebase without reading every file.
   ghosts.js      the grey bars in a month that is still loading
   motion.js      animates between two drawings of a page (data-scene/-move/-watch)
   carry.js       an entry in the hand: over the month's days, put down on one
+  pager.js       pages that follow a finger sideways (the month)
   gestures.js    touch: month paging that follows the finger, swipe-to-reveal, hold-to-reorder;
                  dayRange (drag across days, mouse too)
 /features        one module per tab; each renders into #screen and cleans up

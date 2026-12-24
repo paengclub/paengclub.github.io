@@ -725,7 +725,7 @@ onCarry({
     turn(step) {
         month = shiftMonth(month, step);
         focusDay = null;
-        slide = step;
+        slide = 0; // it has already slid in
         shell.querySelector(".cal-main").replaceChildren(drawToolbar(), drawMonth());
     },
     // Put down on a day: asks beside it what that means.
