@@ -7,7 +7,7 @@
 // out memo, checklist and done (migrations/20261223_calendar_v2.sql).
 import { supabase } from "/supabaseClient.js";
 import { getCurrentSession, sessionReady } from "/features/auth.js";
-import { plainEntry } from "/lib/calendar-core.js";
+import { inOrder, plainEntry } from "/lib/calendar-core.js";
 import { readSnapshot, writeSnapshot } from "/lib/snapshot.js";
 
 const PAGE_SIZE = 1000; // the API never returns more rows than this at once
@@ -583,5 +583,5 @@ export function somedayOf(id) {
 export function overdueEntries(now, also = new Set()) {
     return itemsOf(myId()).filter((item) => item.start_date && !item.repeat_type && (!item.is_done || also.has(item.id)))
         .map(plainEntry).filter((entry) => entry.end < now)
-        .sort((a, b) => a.end - b.end);
+        .sort((a, b) => a.end - b.end || inOrder(a, b));
 }

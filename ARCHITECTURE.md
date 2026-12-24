@@ -282,6 +282,11 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   that moves, appears or disappears needs `data-move` inside a `data-scene`; what
   only changes colour needs `data-watch`. Sheets do this in `sheet.redraw()`, and
   `sheet.smooth(change)` covers other changes, the sheet's height included.
+- **Movement never touches the layout.** What fades out lies in a
+  `.leaving-layer` cut to the visible part of its list, and a list with room for
+  its rows doesn't scroll while they slide (`holdBar`). An extra node in the
+  page, even a `fixed` one, makes scroll bars flash and shifts what is beside
+  them. A dialog keeps the room of the page's scroll bar (`.had-bar`).
 - **Opens with what the device remembers**: `initAuth()` starts from the stored
   sign-in without waiting for its renewal, `restore()` fills the store from
   `lib/snapshot.js` (`store.stale`), and `reload()` replaces it. Every change is

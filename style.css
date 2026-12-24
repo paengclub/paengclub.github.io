@@ -161,6 +161,9 @@ ul {
     display: flex;
     align-items: center;
     gap: 20px;
+    /* the same on pages with and without a scroll bar */
+    width: calc(100vw - var(--page-bar, 0px));
+    max-width: 100%;
     padding: 10px 24px;
 }
 
@@ -267,7 +270,7 @@ ul {
     margin: 0 auto;
     padding: 0 20px;
     /* the shell is rebuilt on every tab switch, so this plays as a page-in */
-    animation: reveal 0.22s ease both;
+    animation: reveal 0.22s ease backwards; /* a transform that stays would hold fixed things */
 }
 
 @keyframes reveal {
@@ -2752,10 +2755,16 @@ h5.wiki-heading {
     color: var(--cal-red);
 }
 
+/* what moves is placed in its scene (lib/motion.js) */
+[data-scene] {
+    position: relative;
+}
+
 /* room for the frame's shadow when the window is too short and the page scrolls;
    1px under --cal-bottom so that rounding never causes a scroll bar */
 .app-main:has(.cal-shell) {
     padding-bottom: 23px;
+    overflow-x: clip; /* nothing in here ever makes the page wider */
 }
 
 .cal-shell {
@@ -3041,8 +3050,11 @@ h5.wiki-heading {
 
 /* one row for the numbers, then one per lane; the day buttons span them all
    and sit under the chips, which let clicks through */
-.cal-week {
+.cal-month {
     --chip: 22px;
+}
+
+.cal-week {
     display: grid;
     flex: 1 1 0;
     min-height: 0;
@@ -3544,6 +3556,13 @@ h5.wiki-heading {
 
 html.has-sheet {
     overflow: hidden;
+}
+
+@supports (scrollbar-gutter: stable) {
+    html.had-bar {
+        scrollbar-gutter: stable;
+        --page-bar: 0px !important; /* 100vw is without the gutter then */
+    }
 }
 
 /* the dialog is the whole visible viewport; .sheet-panel is the card in it */
@@ -4913,7 +4932,7 @@ html.has-sheet {
     scrollbar-width: thin;
 }
 
-.cal-panel > .cal-results:has(> .cal-card:not(.leaving)) {
+.cal-panel > .cal-results:has(> .cal-card) {
     gap: 8px;
 }
 
@@ -5276,7 +5295,7 @@ html.has-sheet {
     gap: 14px;
 }
 
-.sheet-body > .cal-results:has(> .cal-card:not(.leaving)) {
+.sheet-body > .cal-results:has(> .cal-card) {
     gap: 8px;
 }
 
@@ -5485,7 +5504,14 @@ html.has-sheet {
     animation: cal-land 0.24s ease-out;
 }
 
-.leaving {
+/* what fades out, cut to what can be seen (lib/motion.js) */
+.leaving-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
+    overflow: hidden;
+    overflow: clip;
     pointer-events: none;
 }
 
@@ -5864,8 +5890,7 @@ body {
         overscroll-behavior: contain;
     }
 
-    /* not a leaving one: it lies in the list itself for a moment, and would change the gaps */
-    .cal-shell > .cal-results:has(> .cal-card:not(.leaving)) {
+    .cal-shell > .cal-results:has(> .cal-card) {
         gap: 8px;
     }
 
@@ -5956,8 +5981,11 @@ body {
     }
 
     /* 24px for the date, 21px for each line */
-    .cal-week {
+    .cal-month {
         --chip: 18px;
+    }
+
+    .cal-week {
         row-gap: 3px;
         border: 0;
         grid-template-rows: 20px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
@@ -6185,8 +6213,11 @@ body {
     }
 
     /* the numbers of linesFor() */
-    .cal-week {
+    .cal-month {
         --chip: 22px;
+    }
+
+    .cal-week {
         grid-template-rows: 28px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
     }
 

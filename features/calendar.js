@@ -936,7 +936,7 @@ function fillBrowse(moving, list = document.querySelector(".cal-browse")) {
 
 function latestFirst(entries, open = null) {
     const groups = [...groupByDay(entries, listDay)].sort(([a], [b]) => (a === null) - (b === null) || b - a);
-    return groups.map(([day, group]) => dayGroup(day, group.map((entry) => card(entry, { open: day === null ? null : open?.(day) }))));
+    return groups.map(([day, group]) => dayGroup(day, group.sort(inOrder).map((entry) => card(entry, { open: day === null ? null : open?.(day) }))));
 }
 
 function foundEntries(query) {
