@@ -11,8 +11,10 @@ codebase without reading every file.
 ## Hard constraints (don't break these)
 
 - **No build/bundler.** Files are served as-is. Don't add JSX, TypeScript, npm
-  imports, or anything that needs compiling. Third-party libs come from a CDN
-  (`esm.sh` for supabase-js, jsDelivr for the Pretendard webfont).
+  imports, or anything that needs compiling. supabase-js is one
+  vendored file (`lib/supabase.js`); only the Pretendard webfont comes from a CDN
+  (jsDelivr). `index.html` preloads every module, so that they load side by side;
+  add new ones there (`tests/preload.test.mjs` checks).
 - **Absolute import paths only**, rooted at the site root: `/app.js`,
   `/features/auth.js`, `/lib/dom.js`, `/supabaseClient.js`. GitHub Pages serves
   this repo at the domain root, so `/features/x.js` resolves to
@@ -38,6 +40,7 @@ codebase without reading every file.
   calendar-core.js  pure calendar logic: dates, repeats, order, lanes, time/#tag parsing
   version.js     the version and release notes; SHELL = what needs re-adding on iPhones
   device.js      which layout the window gets, and what kind of device it is
+  supabase.js    supabase-js itself, vendored; how to update is at its top
   sheet.js       bottom sheets / dialogs / menus / confirms / toasts (one component)
   motion.js      animates between two drawings of a page (data-scene/-move/-watch)
   gestures.js    touch: month paging that follows the finger, swipe-to-reveal, hold-to-reorder;

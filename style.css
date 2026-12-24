@@ -2760,6 +2760,7 @@ h5.wiki-heading {
     display: flex;
     flex: 0 0 auto;
     gap: 6px;
+    min-height: 44px; /* also while nobody has arrived */
     overflow-x: auto;
     scrollbar-width: none;
 }
@@ -3244,9 +3245,10 @@ h5.wiki-heading {
 .cal-month.loading .cal-day:nth-child(3n + 1)::after {
     content: "";
     position: absolute;
-    width: 9%;
+    top: 30px;
+    right: 4px;
+    left: 4px;
     height: 18px;
-    margin-top: 24px;
     border-radius: 4px;
     background: var(--cal-selected);
     animation: cal-wait 0.7s ease-in-out infinite alternate;

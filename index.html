@@ -34,6 +34,37 @@
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
         <link rel="stylesheet" href="style.css">
+        <!-- every module at once, instead of finding them import by import
+             (tests/preload.test.mjs keeps the list complete) -->
+        <link rel="modulepreload" href="/app.js">
+        <link rel="modulepreload" href="/data.js">
+        <link rel="modulepreload" href="/features/timer.js">
+        <link rel="modulepreload" href="/features/auth.js">
+        <link rel="modulepreload" href="/features/weight.js">
+        <link rel="modulepreload" href="/features/tier.js">
+        <link rel="modulepreload" href="/features/timetable.js">
+        <link rel="modulepreload" href="/features/ranks.js">
+        <link rel="modulepreload" href="/features/wiki.js">
+        <link rel="modulepreload" href="/features/calendar.js">
+        <link rel="modulepreload" href="/features/install.js">
+        <link rel="modulepreload" href="/features/theme.js">
+        <link rel="modulepreload" href="/features/update.js">
+        <link rel="modulepreload" href="/lib/device.js">
+        <link rel="modulepreload" href="/lib/dom.js">
+        <link rel="modulepreload" href="/supabaseClient.js">
+        <link rel="modulepreload" href="/lib/calendar-core.js">
+        <link rel="modulepreload" href="/lib/format.js">
+        <link rel="modulepreload" href="/lib/sheet.js">
+        <link rel="modulepreload" href="/features/calendar-more.js">
+        <link rel="modulepreload" href="/features/calendar-side.js">
+        <link rel="modulepreload" href="/lib/holidays.js">
+        <link rel="modulepreload" href="/lib/motion.js">
+        <link rel="modulepreload" href="/lib/version.js">
+        <link rel="modulepreload" href="/lib/gestures.js">
+        <link rel="modulepreload" href="/features/calendar-data.js">
+        <link rel="modulepreload" href="/features/calendar-forms.js">
+        <link rel="modulepreload" href="/lib/supabase.js">
+        <link rel="preconnect" href="https://zzxlzczjseeudhwjnwdm.supabase.co" crossorigin>
     </head>
     <body class="starting">
         <nav class="app-nav">

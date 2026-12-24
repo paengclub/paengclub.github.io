@@ -66,6 +66,11 @@ function isMine() {
     return !together && Boolean(ownerId) && ownerId === myId();
 }
 
+// Signed in, but nothing has arrived yet: the empty month is drawn meanwhile.
+function waiting() {
+    return Boolean(myId()) && store.people.length === 0 && !loadError;
+}
+
 function shownDay() {
     return selected ?? today();
 }
@@ -126,9 +131,13 @@ function resolveOwner() {
 async function reload() {
     loadedAt = Date.now();
     try {
-        if (!await loadBase()) return;
+        // my own entries don't depend on the rest, so they needn't wait for it
+        const me = myId();
+        const early = me && (ownerId === me || together?.has(me)) ? loadOwner(me) : null;
+        const [base, own] = await Promise.all([loadBase(), early]);
+        if (!base) return;
         resolveOwner();
-        const loaded = await Promise.all(shownOwners().map(loadOwner));
+        const loaded = await Promise.all(shownOwners().map((id) => (early && id === me ? own : loadOwner(id))));
         if (loaded.includes(false)) return;
         loadError = false;
     } catch (error) {
@@ -281,7 +290,7 @@ function drawPeople() {
     // on phones this is only there for 함께 보기, to switch people on and off
     const phone = isPhone();
     return el("div", { class: "cal-people", "data-keep": "people" }, [
-        ...(phone ? openable : [me, ...ids].filter(Boolean)).map((id) => {
+        ...(phone ? openable : waiting() ? [] : [me, ...ids].filter(Boolean)).map((id) => {
             const active = together ? together.has(id) : id === ownerId;
             const open = id === me || canOpen(id);
             return el("button", {
@@ -375,7 +384,7 @@ function sideMenu() {
     const requests = pendingRequests().length;
     const late = mine ? overdueEntries(today()).length : 0;
     const someday = together || !ownerId ? 0 : somedayOf(ownerId).length;
-    const people = [me, ...otherPeople()].filter(Boolean);
+    const people = waiting() ? [] : [me, ...otherPeople()].filter(Boolean);
     const list = (name, icon, label, note, hint = "") => ({ name: icon, label, note, hint, active: panel === name, run: () => (panel === name ? closeList() : openList(name)) });
     return drawSide({
         together: Boolean(together),
@@ -555,7 +564,7 @@ function drawWeeks(shown) {
 
 function drawMonth() {
     const weeks = weeksOf(month);
-    const loading = shownOwners().some((id) => !store.owners.has(id));
+    const loading = waiting() || shownOwners().some((id) => !store.owners.has(id));
     const grid = drawWeeks(month);
     if (slide) grid.classList.add(slide > 0 ? "from-right" : "from-left");
     slide = 0;
@@ -715,7 +724,7 @@ function drawPanel(closer = null) {
         const sortable = isMine() && movable(entry);
         return card(entry, { sortable, move: sortable ? move(entry) : null });
     }));
-    if (entries.length === 0 && (!isMine() || !isPhone())) list.append(el("p", { class: "empty-line", text: "일정이 없어요" }));
+    if (entries.length === 0 && !waiting() && (!isMine() || !isPhone())) list.append(el("p", { class: "empty-line", text: "일정이 없어요" }));
     rowGestures(list, (keys) => saveKeys(day, keys));
     return [
         el("header", { class: "cal-panel-head", "data-drag": "" }, [
@@ -723,7 +732,7 @@ function drawPanel(closer = null) {
             closer
         ]),
         list,
-        isMine() ? (isPhone() ? addButton(day) : composerFor(day)) : null
+        isMine() && !waiting() ? (isPhone() ? addButton(day) : composerFor(day)) : null
     ].filter(Boolean);
 }
 
@@ -992,7 +1001,8 @@ function drawView() {
     if (view === "more") return drawMore({ hasCalendar: Boolean(calendarOf(myId())?.is_active) });
     const head = { month: null, todo: viewHead("할 일"), browse: viewHead("모아보기"), friends: visit && visitHead() }[view];
     const missing = shownOwners().some((id) => !store.owners.has(id));
-    if (!together && !(ownerId && canOpen(ownerId)) || loadError && missing) return [head, drawClosed(ownerId)];
+    const empty = view === "month" && waiting();
+    if (!empty && (!together && !(ownerId && canOpen(ownerId)) || loadError && missing)) return [head, drawClosed(ownerId)];
     if (view === "month" || view === "friends") return [head, el("div", { class: "cal-frame" }, [el("div", { class: "cal-main" }, [drawToolbar(), drawMonth()])])];
     if (missing) return [head, el("p", { class: "empty-line", text: "불러오는 중…" })];
     return view === "todo" ? drawTodo(head) : [head, ...browseParts()];
@@ -1011,7 +1021,8 @@ function drawClosed(ownerId) {
             el("button", { type: "button", class: "primary-button", text: "다시 시도", onclick: () => { loadError = false; draw(); reload(); } })
         ]);
     }
-    if (store.people.length === 0) return el("div", { class: "cal-notice", "aria-busy": "true" }, [el("p", { text: "불러오는 중…" })]);
+    // a guest on a phone sees the same whatever arrives
+    if (store.people.length === 0 && (me || ownerId || !isPhone())) return el("div", { class: "cal-notice", "aria-busy": "true" }, [el("p", { text: "불러오는 중…" })]);
     const login = el("button", { type: "button", class: "primary-button", text: "구글로 로그인", onclick: signInWithGoogle });
     if (!ownerId) return notice("친구들과 함께 쓰는 캘린더", "로그인하면 내 캘린더를 만들고 친구 캘린더를 볼 수 있어요.", [login]);
     if (ownerId !== me) {
@@ -1047,7 +1058,7 @@ function draw() {
     }
     const play = remember(shell);
     const kept = new Map([...shell.querySelectorAll("[data-keep]")].map((node) => [node.dataset.keep, [node.scrollTop, node.scrollLeft]]));
-    const open = together !== null || (ownerId !== null && canOpen(ownerId));
+    const open = waiting() || together !== null || (ownerId !== null && canOpen(ownerId));
     const failedToLoad = loadError && shownOwners().some((id) => !store.owners.has(id));
     const wide = WIDE.matches && (Boolean(myId()) || otherPeople().length > 0); // else there is nothing to choose
     const fill = () => shell.replaceChildren(...(isPhone() ? drawView() : [
@@ -1058,6 +1069,7 @@ function draw() {
         ]) : drawClosed(ownerId)
     ]).filter(Boolean));
     shell.classList.toggle("wide", wide);
+    shell.inert = waiting(); // nothing to work with yet
     keepFocus(() => {
         fill();
         if (gridChanged()) fill(); // now it is known how much fits

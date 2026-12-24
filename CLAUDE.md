@@ -6,7 +6,8 @@ PaengClub: static site (GitHub Pages) + Supabase, for a small group of friends.
 
 Must-knows:
 - **No build step / no framework.** Plain ES modules loaded directly. Don't add
-  JSX/TS/bundlers/npm imports; CDN (esm.sh, jsDelivr) only.
+  JSX/TS/bundlers/npm imports. supabase-js is a file here (`lib/supabase.js`);
+  a new module also goes in the preload list of `index.html` (tested).
 - **Absolute imports** rooted at site root: `/app.js`, `/features/x.js`,
   `/lib/x.js`, `/supabaseClient.js`.
 - Layout: `app.js` (shell/router) + `supabaseClient.js` + `data.js` at root;
