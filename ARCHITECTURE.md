@@ -294,6 +294,11 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   neighbour painted later (the sticky weekday row, so the toolbar and day panel
   have a higher `z-index`) and a scroller's own box (so lists extend into their
   panel's `--pad` instead of stopping at the content width).
+- **Finish of lists and sheets**: what scrolls out of a list fades (a mask as wide
+  as its padding); the scroll bar takes its room (`--bar`) from the padding; at the
+  end of a line the visible glyph lines up with the content, and its touch area
+  sticks out. Deleting is a swipe to the left everywhere (finger, mouse, touchpad),
+  which brings in a separate button 10px beside the card.
 - **The month never scrolls**: weeks are equally high and `fitWeek()` hides what
   doesn't fit behind `+n`.
 - **Wide screens**: from 1200px three columns (`calendar-side.js`, month, day

@@ -638,8 +638,8 @@ function card(entry, { sortable = false, open = null, move = null } = {}) {
         class: "cal-card", style: tint(entry), "data-move": entry.key, "data-sort": sortable ? entry.key : null, "data-swipe": mine ? "" : null
     }, [
         mine ? el("button", {
-            type: "button", class: "cal-card-behind", "data-behind": "", tabindex: "-1", "aria-hidden": "true", text: "삭제", onclick: () => deleteEntry(entry)
-        }) : null,
+            type: "button", class: "cal-card-behind", "data-behind": "", tabindex: "-1", "aria-hidden": "true", title: "삭제", onclick: () => deleteEntry(entry)
+        }, [icon("trash", 21)]) : null,
         el("div", { class: "cal-card-front" }, [
             el("button", {
                 type: "button", class: "cal-card-main", "data-focus": `entry-${entry.key}`,
@@ -656,7 +656,6 @@ function card(entry, { sortable = false, open = null, move = null } = {}) {
                     ])
                 ])
             ]),
-            mine ? el("button", { type: "button", class: "cal-card-delete", "aria-label": `${entry.title} 삭제`, "data-focus": `delete-${entry.key}`, onclick: () => deleteEntry(entry) }, [icon("trash", 18)]) : null,
             checkable ? el("button", {
                 type: "button", class: "cal-card-check", role: "checkbox", "aria-checked": String(entry.done), "aria-label": `${entry.title} 완료`,
                 "data-focus": `done-${entry.key}`, onclick: () => {

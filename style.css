@@ -447,6 +447,18 @@ ul {
     outline: none;
 }
 
+/* the browser's own arrow sticks to the edge */
+select.form-control,
+select.form-control:focus {
+    padding-right: 38px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238f9095' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 13px center;
+    background-size: 17px;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
 textarea.form-control {
     min-height: 96px;
     resize: vertical;
@@ -2690,6 +2702,7 @@ h5.wiki-heading {
     --cal-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
     --cal-lift: 0 4px 16px rgba(0, 0, 0, 0.18); /* a row being dragged */
 
+    --cal-red-share: 13%; /* of a quiet red surface */
     --cal-bg: #ffffff;
     --cal-hover: #f8f8fa;
     --cal-divider: #f0f1f3;
@@ -2716,6 +2729,7 @@ h5.wiki-heading {
     --cal-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
     --cal-lift: 0 4px 16px rgba(0, 0, 0, 0.5);
 
+    --cal-red-share: 19%;
     --cal-bg: #1d1e1e;
     --cal-hover: #232424;
     --cal-divider: #2a2b2b;
@@ -3318,6 +3332,22 @@ h5.wiki-heading {
     scrollbar-width: thin;
 }
 
+/* the scroll bar gets a part of the padding, not of the cards */
+@supports (scrollbar-gutter: stable) {
+    .cal-panel > :is(.cal-cards, .cal-results),
+    .sheet-body > [data-scroll] {
+        padding-right: calc(var(--pad) - var(--bar, 0px));
+        scrollbar-gutter: stable;
+    }
+}
+
+/* what scrolls out fades in that padding, instead of being cut */
+.cal-panel > :is(.cal-cards, .cal-results),
+.sheet-body > [data-scroll] {
+    -webkit-mask-image: linear-gradient(transparent, #000000 12px calc(100% - 12px), transparent);
+    mask-image: linear-gradient(transparent, #000000 12px calc(100% - 12px), transparent);
+}
+
 .cal-add {
     flex: 0 0 auto;
     width: 100%;
@@ -3351,28 +3381,55 @@ h5.wiki-heading {
     color: var(--ink);
     background: var(--cat);
     transform: translateX(var(--shift));
-    transition: transform 0.18s ease-out, box-shadow 0.15s ease-out, background 0.15s ease, scale 0.15s ease-out;
+    transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s ease-out, background 0.15s ease, scale 0.15s ease-out;
 }
 
-.cal-card.swiping .cal-card-front {
-    transition: none;
+/* what is swiped out of the row ends at the row's own edges; not while it is
+   lifted, when its shadow needs the room */
+.cal-card:not(.lifted, .settling) {
+    clip-path: inset(0);
 }
 
-.cal-card-behind {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: 76px;
-    border: 0;
-    border-radius: 8px;
-    color: #ffffff;
-    background: var(--cal-red);
-    font-size: 13px;
-    font-weight: 700;
+/* a deleted one fades out under those that take its place */
+.cal-cards,
+.cal-results {
+    isolation: isolate;
+}
+
+.cal-card.leaving {
+    z-index: -1;
+}
+
+.cal-card:is(.lifted, .settling) .cal-card-behind {
     visibility: hidden;
 }
 
-.cal-card.swiped .cal-card-behind {
-    visibility: visible;
+.cal-card.swiping :is(.cal-card-front, .cal-card-behind) {
+    transition: none;
+}
+
+/* Waits outside the right edge and comes in with the card, always the same gap
+   behind it. Pulled further than its place (REVEAL in lib/gestures.js) it grows. */
+.cal-card-behind {
+    --gap: 10px;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(100% + var(--gap));
+    display: grid;
+    place-items: center;
+    width: max(56px, calc(-1 * var(--shift) - var(--gap)));
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    color: var(--cal-red);
+    background: color-mix(in srgb, var(--cal-red) var(--cal-red-share), var(--cal-bg));
+    transform: translateX(var(--shift));
+    transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.15s ease;
+}
+
+.cal-card .cal-card-behind:active {
+    background: color-mix(in srgb, var(--cal-red) calc(var(--cal-red-share) + 10%), var(--cal-bg));
 }
 
 .cal-card.lifted {
@@ -3439,8 +3496,7 @@ h5.wiki-heading {
     gap: 2px;
 }
 
-.cal-card-check,
-.cal-card-delete {
+.cal-card-check {
     display: grid;
     flex: 0 0 auto;
     place-items: center;
@@ -3451,22 +3507,6 @@ h5.wiki-heading {
     border-radius: 8px;
     color: inherit;
     background: transparent;
-}
-
-.cal-card-delete {
-    width: 32px;
-    opacity: 0;
-}
-
-.cal-card-delete:focus-visible,
-.cal-card:hover .cal-card-delete {
-    opacity: 1;
-}
-
-@media (hover: none) {
-    .cal-card-delete {
-        display: none;
-    }
 }
 
 .cal-check {
@@ -3872,6 +3912,23 @@ html.has-sheet {
 
 .sheet .text-action.danger {
     color: var(--cal-red);
+}
+
+/* At the end of a line what one sees reaches the edge of the content; the room
+   around it that takes touches sticks out. */
+.sheet-head-side.end > .icon-button:not(.solid),
+.cal-compose-check > .icon-button,
+.cal-panel-head > .icon-button {
+    margin-right: -13px;
+}
+
+.sheet-head-side:not(.end) > .icon-button {
+    margin-left: -13px;
+}
+
+.sheet-head-side.end > .text-action,
+:is(.cal-list-head, .cal-group header, .cal-follow-row) > .text-action:last-child {
+    margin-right: -8px;
 }
 
 .icon-button {
@@ -4280,6 +4337,12 @@ html.has-sheet {
 }
 
 /* the first symbol, not its button, lines up with the text */
+/* the coloured circle of one that is on is smaller than what takes touches */
+.cal-compose-tools .icon-button {
+    border: 4px solid transparent;
+    background-clip: padding-box;
+}
+
 .cal-compose-tools {
     display: flex;
     margin-left: -10px;
@@ -4348,6 +4411,14 @@ html.has-sheet {
     margin-left: auto;
 }
 
+.cal-compose-foot > :first-child:not(.danger) {
+    margin-left: -8px;
+}
+
+.cal-compose-foot > :last-child {
+    margin-right: -8px;
+}
+
 .cal-tags {
     display: flex;
     flex-wrap: wrap;
@@ -4406,6 +4477,7 @@ html.has-sheet {
 .cal-mini-day {
     display: grid;
     place-items: center;
+    position: relative;
     height: 44px;
     padding: 0;
     border: 0;
@@ -4415,6 +4487,7 @@ html.has-sheet {
 }
 
 .cal-mini-day span {
+    position: relative;
     display: grid;
     place-items: center;
     width: 36px;
@@ -4440,17 +4513,31 @@ html.has-sheet {
 .cal-mini-day.first,
 .cal-mini-day.last {
     --band: color-mix(in srgb, var(--cat) 28%, var(--cal-mix));
-    background: linear-gradient(var(--band), var(--band)) center / 100% 36px no-repeat;
 }
 
-.cal-mini-day.first {
-    background-position: right;
-    background-size: 50% 36px;
+/* a little wider than the day, or hairlines show between them */
+.cal-mini-day:is(.between, .first, .last)::before {
+    content: "";
+    position: absolute;
+    inset: 4px -0.6px;
+    background: var(--band);
 }
 
-.cal-mini-day.last {
-    background-position: left;
-    background-size: 50% 36px;
+.cal-mini-day.first::before {
+    left: 50%;
+}
+
+.cal-mini-day.last::before {
+    right: 50%;
+}
+
+/* it goes on in the next or from the last week */
+.cal-mini-day:nth-child(7n + 1)::before {
+    border-radius: 10px 0 0 10px;
+}
+
+.cal-mini-day:nth-child(7n)::before {
+    border-radius: 0 10px 10px 0;
 }
 
 .cal-repeat {
@@ -4599,6 +4686,7 @@ html.has-sheet {
     place-items: center;
     width: 36px;
     height: 44px;
+    margin-right: -10px;
     color: var(--cal-icon-muted);
     cursor: grab;
     touch-action: none;
@@ -4737,7 +4825,7 @@ html.has-sheet {
     flex-direction: column;
     gap: 6px;
     max-height: 60%;
-    margin-top: 12px;
+    margin-top: 20px;
     padding: 12px;
     border-radius: 16px;
     background: color-mix(in srgb, var(--cat) 11%, var(--cal-tint-base));
@@ -4835,7 +4923,7 @@ html.has-sheet {
     flex: 1;
     min-height: 0;
     margin: -12px calc(-1 * var(--pad));
-    padding: 12px var(--pad);
+    padding: 12px calc(var(--pad) - var(--bar, 0px)) 12px var(--pad);
     overflow: hidden auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -5111,12 +5199,18 @@ html.has-sheet {
 }
 
 :is(.cal-all, .cal-friend-main, .more-account, .more-row) .icon-next {
+    margin-right: -5px;
     flex: 0 0 auto;
     color: var(--cal-icon-muted);
 }
 
 .cal-all-faces {
     display: flex;
+}
+
+/* on a grey card the usual pale blue would vanish */
+:is(.cal-all, .more-account) .cal-avatar {
+    background: color-mix(in srgb, var(--app-primary) 20%, var(--app-surface));
 }
 
 .cal-all-faces .cal-avatar {
@@ -5282,7 +5376,7 @@ html.has-sheet {
     background: var(--cal-selected);
 }
 
-.cal-card:not(.lifted, .swiping):has(.cal-card-main:active) .cal-card-front {
+.cal-card:not(.lifted, .swiping, .swiped):has(.cal-card-main:active) .cal-card-front {
     scale: 0.98;
     background: color-mix(in srgb, var(--cat) 92%, #000000);
 }
@@ -5379,7 +5473,7 @@ html.has-sheet {
     animation: cal-pop 0.24s ease-out;
 }
 
-.cal-mini-day.changed:is(.between, .first, .last) {
+.cal-mini-day.changed:is(.between, .first, .last)::before {
     animation: cal-band 0.18s ease-out;
 }
 
@@ -5434,7 +5528,7 @@ html.has-sheet {
 
 @keyframes cal-band {
     from {
-        background-size: 0 36px;
+        opacity: 0;
     }
 }
 
@@ -6244,8 +6338,18 @@ body {
     background: color-mix(in srgb, #ffffff 11%, var(--tint));
 }
 
-[data-theme="dark"] :is(.sheet-dates, .sheet-compose) .sheet-grip::after {
+[data-theme="dark"] :is(.sheet-dates, .sheet-compose:not(.picking)) .sheet-grip::after {
     background: color-mix(in srgb, #ffffff 21%, color-mix(in srgb, var(--cat) 10%, #000000));
+}
+
+[data-theme="dark"] .cal-compose-tools .icon-button.active {
+    color: var(--cat);
+    background-color: color-mix(in srgb, var(--cat) 20%, var(--cal-pill));
+}
+
+[data-theme="dark"] .cal-avatar {
+    color: #8fc0ff;
+    background: #25406a;
 }
 
 [data-theme="dark"] .menu button:hover {
