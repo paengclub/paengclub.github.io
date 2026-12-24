@@ -15,7 +15,8 @@ Must-knows:
 - Each `/features/*` exports `renderX()` (mount into `#screen`) + `cleanupX()`
   (release timers/listeners/realtime channels). The shell calls them by numeric
   page id. Build DOM with `el()`/`svg()`, never innerHTML strings.
-- One light theme via `--app-*` CSS vars on `:root`. No dark mode, no
+- Light and dark theme via CSS vars (`--app-*`, `--cal-*`): both sets are at the
+  top of their part of `style.css`; use the vars, never a bare colour. No
   Bootstrap — the stylesheet is self-contained.
 - Schema changes: add a `migrations/*.sql` record **and** apply it to Supabase.
 - Calendar date/repeat/layout logic has tests: `node --test` from the repo root.

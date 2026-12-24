@@ -1,7 +1,10 @@
-/* PaengClub — one light theme, Toss-inspired: near-white greys, a single blue
-   accent, generous whitespace, filled surfaces instead of borders.
+/* PaengClub — Toss-inspired: near-white greys, a single blue accent, generous
+   whitespace, filled surfaces instead of borders.
    Token names stay --app-* because features/weight.js reads them at paint time
-   via cssVar(). No dark mode: the palette is defined once, here. */
+   via cssVar(). A dark theme only swaps tokens: <html data-theme> is set by the
+   script in index.html, the dark --app-* values follow right below and the
+   calendar's own at the start of 캘린더. Write no colours outside these blocks
+   unless they are the same in both. */
 
 :root {
     color-scheme: light;
@@ -30,10 +33,53 @@
     --app-radius-sm: 10px;
     --app-radius-pill: 999px;
 
+    --app-success-weak: #e8f8f1;
+    --app-warn: #8a5a00;
+    --app-warn-weak: #fff4dc;
+
+    --app-nav: rgba(255, 255, 255, 0.88);
+    --app-tabbar: #ffffff;
+    --app-tooltip: rgba(25, 31, 40, 0.92);
+    --app-toast: rgba(31, 32, 36, 0.94);
+    --rk-top500: #1f2937;
+
     --app-shadow: 0 1px 3px rgba(0, 23, 51, 0.04), 0 8px 24px rgba(0, 23, 51, 0.04);
 
     --app-font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
         "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --app-bg: #141515;
+    --app-surface: #1d1e1e;
+    --app-surface-strong: #1d1e1e;
+    --app-surface-alt: #282929;
+
+    --app-text: #ffffff;
+    --app-text-soft: #b9bbc0;
+    --app-muted: #8f9095;
+
+    --app-line: #333434;
+    --app-line-strong: #454646;
+
+    --app-primary: #4593fc;
+    --app-primary-strong: #2f7de8;
+    --app-primary-weak: #1a2b42;
+
+    --app-danger-weak: #3b2023;
+    --app-success-weak: #15301f;
+    --app-warn: #f0c36a;
+    --app-warn-weak: #33290f;
+
+    --app-nav: rgba(20, 21, 21, 0.88);
+    --app-tabbar: #282929;
+    --app-tooltip: rgba(64, 65, 65, 0.96);
+    --app-toast: rgba(64, 65, 65, 0.96);
+    --rk-top500: #c5ccd6;
+
+    --app-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.2);
 }
 
 /* manipulation: scrolling and pinching stay, a double tap doesn't zoom */
@@ -106,7 +152,7 @@ ul {
     position: sticky;
     top: 0;
     z-index: 10;
-    background: rgba(255, 255, 255, 0.88);
+    background: var(--app-nav);
     backdrop-filter: saturate(180%) blur(12px);
     border-bottom: 1px solid var(--app-line);
 }
@@ -742,7 +788,7 @@ textarea.form-control {
     padding: 9px 12px;
     border-radius: var(--app-radius-sm);
     color: #ffffff;
-    background: rgba(25, 31, 40, 0.92);
+    background: var(--app-tooltip);
     font-size: 0.8rem;
     line-height: 1.4;
     white-space: nowrap;
@@ -1301,7 +1347,7 @@ div.profile-avatar-preview {
 
 .rk-visibility.is-public {
     color: var(--app-success);
-    background: #e8f8f1;
+    background: var(--app-success-weak);
 }
 
 .rk-visibility.is-public .rk-visibility-dot {
@@ -1895,7 +1941,7 @@ button.rk-ov-cell:hover {
 
 .rk-chip.up {
     color: var(--app-success);
-    background: #e8f8f1;
+    background: var(--app-success-weak);
 }
 
 .rk-chip.down {
@@ -2474,8 +2520,8 @@ h5.wiki-heading {
     margin: 12px 0 18px;
     padding: 10px 14px;
     border-radius: var(--app-radius-sm);
-    color: #8a5a00;
-    background: #fff4dc;
+    color: var(--app-warn);
+    background: var(--app-warn-weak);
     font-size: 0.86rem;
     font-weight: 600;
 }
@@ -2529,12 +2575,12 @@ h5.wiki-heading {
 
 .wiki-badge.create {
     color: var(--app-success);
-    background: #e8f8f1;
+    background: var(--app-success-weak);
 }
 
 .wiki-badge.revert {
-    color: #8a5a00;
-    background: #fff4dc;
+    color: var(--app-warn);
+    background: var(--app-warn-weak);
 }
 
 .wiki-deleted {
@@ -2643,6 +2689,46 @@ h5.wiki-heading {
     --cal-field: #f2f4fa;
     --cal-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
     --cal-lift: 0 4px 16px rgba(0, 0, 0, 0.18); /* a row being dragged */
+
+    --cal-bg: #ffffff;
+    --cal-hover: #f8f8fa;
+    --cal-divider: #f0f1f3;
+    --cal-icon-muted: #b2b2b2;
+    --cal-add-text: #66676c;
+    --cal-placeholder: #797a7d;
+    --cal-invert-bg: #1f2024;
+    --cal-invert-fg: #ffffff;
+    --cal-thumb: #ffffff; /* the chosen one of a few */
+    --cal-tint-base: #ffffff; /* under the 10% of --cat in the entry form */
+    --cal-mix: #ffffff; /* under stronger shares of a colour */
+    --cal-pill: #ffffff; /* buttons in the entry form */
+    --cal-pill-weak: rgba(255, 255, 255, 0.75);
+}
+
+/* Category colours and the ink on them are the same in both themes. */
+[data-theme="dark"] :is(.cal-shell, .sheet) {
+    --cal-text: #ffffff;
+    --cal-sub: #8f9095;
+    --cal-weekday: #8f9095;
+    --cal-blue: #4a9fe8;
+    --cal-selected: #282929;
+    --cal-field: #333333;
+    --cal-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+    --cal-lift: 0 4px 16px rgba(0, 0, 0, 0.5);
+
+    --cal-bg: #1d1e1e;
+    --cal-hover: #232424;
+    --cal-divider: #2a2b2b;
+    --cal-icon-muted: #7a7b7b;
+    --cal-add-text: #a8a8a8;
+    --cal-placeholder: rgba(255, 255, 255, 0.6);
+    --cal-invert-bg: #ffffff;
+    --cal-invert-fg: #1d1e1e;
+    --cal-thumb: #404141;
+    --cal-tint-base: #000000;
+    --cal-mix: #1d1e1e;
+    --cal-pill: #1d1e1e;
+    --cal-pill-weak: #1d1e1e;
 }
 
 .cal-shell .red,
@@ -2698,8 +2784,8 @@ h5.wiki-heading {
 }
 
 .cal-person.active {
-    color: #ffffff;
-    background: #1f2024;
+    color: var(--cal-invert-fg);
+    background: var(--cal-invert-bg);
 }
 
 .cal-person[style].active {
@@ -2747,7 +2833,7 @@ h5.wiki-heading {
     grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
     min-height: 0;
     border-radius: 20px;
-    background: #ffffff;
+    background: var(--cal-bg);
     box-shadow: var(--cal-shadow);
     overflow: hidden;
 }
@@ -2802,7 +2888,7 @@ h5.wiki-heading {
     border: 0;
     border-radius: var(--app-radius-pill);
     color: var(--cal-text);
-    background: #ffffff;
+    background: var(--cal-bg);
     box-shadow: var(--cal-shadow);
 }
 
@@ -2878,7 +2964,7 @@ h5.wiki-heading {
     grid-template-columns: repeat(7, minmax(0, 1fr));
     padding: 6px 0 8px;
     color: var(--cal-weekday);
-    background: #ffffff;
+    background: var(--cal-bg);
     font-size: 12px;
     font-weight: 600;
 }
@@ -2946,7 +3032,7 @@ h5.wiki-heading {
     grid-template-columns: repeat(7, minmax(0, 1fr));
     grid-template-rows: 28px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
     row-gap: 3px;
-    border-top: 1px solid #f0f1f3;
+    border-top: 1px solid var(--cal-divider);
     overflow: hidden;
 }
 
@@ -2987,7 +3073,7 @@ h5.wiki-heading {
     padding-bottom: 2px;
     border-radius: 8px;
     color: var(--app-text-soft);
-    background: #ffffff;
+    background: var(--cal-bg);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
     font-size: 17px;
     font-weight: 500;
@@ -3047,7 +3133,7 @@ h5.wiki-heading {
 
 .cal-day.picked {
     border-radius: 0;
-    background: color-mix(in srgb, var(--cal-primary) 16%, #ffffff);
+    background: color-mix(in srgb, var(--cal-primary) 16%, var(--cal-mix));
 }
 
 .cal-day.picked-first {
@@ -3072,7 +3158,7 @@ h5.wiki-heading {
 
 @media (hover: hover) {
     .cal-day:hover:not(.selected, .picked) {
-        background: #f8f8fa;
+        background: var(--cal-hover);
     }
 
     .cal-step button:hover,
@@ -3177,7 +3263,7 @@ h5.wiki-heading {
     min-height: 0;
     --pad: 20px;
     padding: 18px var(--pad) 24px;
-    background: #ffffff;
+    background: var(--cal-bg);
     box-shadow: -6px 0 24px rgba(0, 0, 0, 0.05);
 }
 
@@ -3237,7 +3323,7 @@ h5.wiki-heading {
     margin-top: 12px;
     border: 0;
     border-radius: 8px;
-    color: #66676c;
+    color: var(--cal-add-text);
     background: var(--cal-field);
     font-size: 14px;
     font-weight: 500;
@@ -3410,7 +3496,7 @@ h5.wiki-heading {
     gap: 14px;
     padding: 56px 20px;
     border-radius: 20px;
-    background: #ffffff;
+    background: var(--cal-bg);
     box-shadow: var(--cal-shadow);
     text-align: center;
 }
@@ -3487,7 +3573,7 @@ html.has-sheet {
     width: min(100%, 420px);
     max-height: 100%;
     border-radius: 20px;
-    background: #ffffff;
+    background: var(--cal-bg);
     box-shadow: 0 12px 48px rgba(0, 0, 0, 0.18);
     outline: none;
     transition: opacity 0.12s ease-in, transform 0.12s ease-in, background 0.2s ease;
@@ -3550,11 +3636,11 @@ html.has-sheet {
 
 .sheet-compose .sheet-panel {
     width: min(100%, 550px);
-    background: color-mix(in srgb, var(--cat) 10%, #ffffff);
+    background: color-mix(in srgb, var(--cat) 10%, var(--cal-tint-base));
 }
 
 .sheet-compose.picking .sheet-panel {
-    background: #ffffff;
+    background: var(--cal-bg);
 }
 
 .sheet-compose .sheet-body {
@@ -3820,13 +3906,13 @@ html.has-sheet {
 }
 
 .icon-button.solid {
-    color: #ffffff;
-    background: #1f2024;
+    color: var(--cal-invert-fg);
+    background: var(--cal-invert-bg);
 }
 
 .icon-button.active {
     color: var(--cal-text);
-    background: color-mix(in srgb, var(--cat) 35%, #ffffff);
+    background: color-mix(in srgb, var(--cat) 35%, var(--cal-mix));
 }
 
 /* menus sit next to their button on wide screens */
@@ -3930,7 +4016,7 @@ html.has-sheet {
     padding: 0 18px;
     border-radius: 14px;
     color: #ffffff;
-    background: rgba(31, 32, 36, 0.94);
+    background: var(--app-toast);
     font-size: 14px;
     font-weight: 500;
     transform: translateX(-50%);
@@ -3999,8 +4085,8 @@ html.has-sheet {
 }
 
 .cal-months button.active {
-    color: #ffffff;
-    background: #1f2024;
+    color: var(--cal-invert-fg);
+    background: var(--cal-invert-bg);
 }
 
 .cal-segment {
@@ -4021,7 +4107,7 @@ html.has-sheet {
     left: calc(3px + var(--share) * var(--at));
     width: var(--share);
     border-radius: 9px;
-    background: #ffffff;
+    background: var(--cal-thumb);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
 
@@ -4072,7 +4158,7 @@ html.has-sheet {
 
 .cal-pick-grid button:hover,
 .cal-pick-grid button.active {
-    background: color-mix(in srgb, var(--cat) 25%, #ffffff);
+    background: color-mix(in srgb, var(--cat) 25%, var(--cal-mix));
 }
 
 .cal-pick-grid button span:last-child {
@@ -4117,7 +4203,7 @@ html.has-sheet {
 }
 
 .sheet-compose ::placeholder {
-    color: #797a7d;
+    color: var(--cal-placeholder);
 }
 
 .cal-compose-note {
@@ -4140,7 +4226,7 @@ html.has-sheet {
     border: 0;
     border-radius: var(--app-radius-pill);
     color: var(--cal-text);
-    background: color-mix(in srgb, var(--cat) 40%, #ffffff);
+    background: color-mix(in srgb, var(--cat) 40%, var(--cal-mix));
     font-size: 13px;
     font-weight: 600;
 }
@@ -4174,7 +4260,7 @@ html.has-sheet {
     align-items: flex-end;
     justify-content: space-between;
     gap: 8px;
-    background: color-mix(in srgb, var(--cat) 10%, #ffffff);
+    background: color-mix(in srgb, var(--cat) 10%, var(--cal-tint-base));
 }
 
 .cal-compose-tag-area {
@@ -4212,7 +4298,7 @@ html.has-sheet {
     border: 0;
     border-radius: 12px;
     color: var(--cal-text);
-    background: color-mix(in srgb, var(--cat) 28%, #ffffff);
+    background: color-mix(in srgb, var(--cat) 28%, var(--cal-mix));
     font-size: 13px;
     font-weight: 600;
 }
@@ -4253,7 +4339,7 @@ html.has-sheet {
     flex: 0 0 auto;
     gap: 4px;
     margin: 0 0 -8px;
-    border-top: 1px solid color-mix(in srgb, var(--cat) 35%, #ffffff);
+    border-top: 1px solid color-mix(in srgb, var(--cat) 35%, var(--cal-mix));
 }
 
 .cal-compose-foot .danger {
@@ -4281,8 +4367,8 @@ html.has-sheet {
 }
 
 .cal-tag.active {
-    color: #ffffff;
-    background: #1f2024;
+    color: var(--cal-invert-fg);
+    background: var(--cal-invert-bg);
 }
 
 .cal-tag b {
@@ -4335,7 +4421,7 @@ html.has-sheet {
 }
 
 .cal-mini-day.outside {
-    color: #b2b2b2;
+    color: var(--cal-icon-muted);
 }
 
 .cal-mini-day.now span {
@@ -4351,7 +4437,7 @@ html.has-sheet {
 .cal-mini-day.between,
 .cal-mini-day.first,
 .cal-mini-day.last {
-    --band: color-mix(in srgb, var(--cat) 28%, #ffffff);
+    --band: color-mix(in srgb, var(--cat) 28%, var(--cal-mix));
     background: linear-gradient(var(--band), var(--band)) center / 100% 36px no-repeat;
 }
 
@@ -4448,7 +4534,7 @@ html.has-sheet {
 }
 
 .cal-colors button.active {
-    box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px var(--cat);
+    box-shadow: 0 0 0 3px var(--cal-bg), 0 0 0 5px var(--cat);
 }
 
 .cal-category-row,
@@ -4459,7 +4545,7 @@ html.has-sheet {
     align-items: center;
     gap: 8px;
     min-height: 52px;
-    background: #ffffff;
+    background: var(--cal-bg);
 }
 
 .cal-category-row {
@@ -4511,7 +4597,7 @@ html.has-sheet {
     place-items: center;
     width: 36px;
     height: 44px;
-    color: #b2b2b2;
+    color: var(--cal-icon-muted);
     cursor: grab;
     touch-action: none;
 }
@@ -4652,14 +4738,14 @@ html.has-sheet {
     margin-top: 12px;
     padding: 12px;
     border-radius: 16px;
-    background: color-mix(in srgb, var(--cat) 11%, #ffffff);
+    background: color-mix(in srgb, var(--cat) 11%, var(--cal-tint-base));
     overflow: hidden auto;
     scrollbar-width: none;
     transition: background 0.2s ease, box-shadow 0.15s ease;
 }
 
 .cal-add-form:focus-within {
-    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cat) 75%, #ffffff);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cat) 75%, var(--cal-mix));
 }
 
 .cal-add-form > [hidden] {
@@ -4672,7 +4758,7 @@ html.has-sheet {
 }
 
 .cal-add-form ::placeholder {
-    color: #797a7d;
+    color: var(--cal-placeholder);
 }
 
 .cal-add-form .cal-compose-memo,
@@ -4704,7 +4790,7 @@ html.has-sheet {
     max-width: 100%;
     border: 0;
     color: var(--app-text-soft);
-    background: rgba(255, 255, 255, 0.75);
+    background: var(--cal-pill-weak);
     font-weight: 600;
 }
 
@@ -4715,12 +4801,12 @@ html.has-sheet {
 
 .cal-compose-option.active {
     color: var(--cal-text);
-    background: #ffffff;
+    background: var(--cal-pill);
     box-shadow: inset 0 0 0 1.5px var(--cat);
 }
 
 .cal-compose-option:hover {
-    background: #ffffff;
+    background: var(--cal-pill);
 }
 
 .cal-add-form .cal-compose-bar {
@@ -4840,8 +4926,8 @@ html.has-sheet {
 }
 
 .cal-side .text-action.on {
-    color: #ffffff;
-    background: #1f2024;
+    color: var(--cal-invert-fg);
+    background: var(--cal-invert-bg);
 }
 
 .cal-side-row {
@@ -4872,7 +4958,7 @@ html.has-sheet {
 
 .cal-side-row.active {
     color: var(--cal-text);
-    background: #ffffff;
+    background: var(--cal-thumb);
     box-shadow: 0 1px 4px rgba(0, 23, 51, 0.08);
 }
 
@@ -5024,7 +5110,7 @@ html.has-sheet {
 
 :is(.cal-all, .cal-friend-main, .more-account, .more-row) .icon-next {
     flex: 0 0 auto;
-    color: #b2b2b2;
+    color: var(--cal-icon-muted);
 }
 
 .cal-all-faces {
@@ -5243,7 +5329,7 @@ html.has-sheet {
 
     .cal-category-row:hover:not(.lifted),
     .cal-switch-row:hover {
-        background: #f8f8fa;
+        background: var(--cal-hover);
     }
 
     .cal-switch-row {
@@ -5258,7 +5344,7 @@ html.has-sheet {
     .cal-compose-when:hover,
     .cal-compose-category:hover,
     .cal-compose-found button:hover {
-        background: color-mix(in srgb, var(--cat) 60%, #ffffff);
+        background: color-mix(in srgb, var(--cat) 60%, var(--cal-mix));
     }
 
     /* rows that can be dragged say so */
@@ -5549,7 +5635,7 @@ body {
     /* The tabs become a bar at the bottom, in reach of a thumb. backdrop-filter
        has to go: it would make .app-nav the container of the fixed bar. */
     .app-nav {
-        background: #ffffff;
+        background: var(--app-surface);
         backdrop-filter: none;
     }
 
@@ -5582,7 +5668,7 @@ body {
         height: var(--tabbar);
         padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
         border-top: 1px solid var(--app-line);
-        background: #ffffff;
+        background: var(--app-tabbar);
     }
 
     .tab-button {
@@ -5645,7 +5731,7 @@ body {
         height: auto;
         min-height: 0;
         padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
-        background: #ffffff;
+        background: var(--cal-bg);
     }
 
     /* nothing here scrolls or bounces but the lists */
@@ -6103,7 +6189,7 @@ body {
         justify-content: center;
         gap: 12px;
         color: var(--app-text-soft);
-        background: #ffffff;
+        background: var(--app-surface);
         font-size: 16px;
         font-weight: 600;
     }
@@ -6116,5 +6202,95 @@ body {
 
     dialog {
         pointer-events: none;
+    }
+}
+
+/* ------------------------------------------------------------ dark, the rest */
+
+/* what swapping tokens can't express */
+[data-theme="dark"] :is(.cal-compose-when, .cal-compose-category) {
+    color: color-mix(in srgb, var(--cat) 80%, #ffffff);
+    background: var(--cal-pill);
+}
+
+[data-theme="dark"] .cal-pick-grid button {
+    color: color-mix(in srgb, var(--cat) 80%, #ffffff);
+    background: #232324;
+}
+
+[data-theme="dark"] .cal-pick-grid button:is(:hover, .active) {
+    background: color-mix(in srgb, var(--cat) 25%, #232324);
+}
+
+[data-theme="dark"] .sheet-dates .sheet-panel {
+    --tint: color-mix(in srgb, var(--cat) 10%, #000000);
+    background: var(--tint);
+}
+
+[data-theme="dark"] .sheet-dates .cal-mini-day:is(.between, .first, .last) {
+    --band: color-mix(in srgb, var(--cat) 20%, var(--tint));
+}
+
+[data-theme="dark"] .sheet-dates .cal-mini-day.now:not(.on) span {
+    background: color-mix(in srgb, #ffffff 11%, var(--tint));
+}
+
+[data-theme="dark"] :is(.sheet-dates, .sheet-compose) .sheet-grip::after {
+    background: color-mix(in srgb, #ffffff 21%, color-mix(in srgb, var(--cat) 10%, #000000));
+}
+
+[data-theme="dark"] .menu button:hover {
+    background: #343535;
+}
+
+[data-theme="dark"] .cal-switch-row input:not(:checked) {
+    background: #38393c;
+}
+
+[data-theme="dark"] :is(.icon-button:hover:not(.solid, .active), .cal-side .text-action:hover:not(.on), .cal-side-row:hover:not(:disabled, .active)),
+[data-theme="dark"] .cal-mini-day:hover:not(.on, .now) span {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+/* ink on a category colour stays black */
+[data-theme="dark"] .cal-weekday-row button.active {
+    color: #000000;
+}
+
+[data-theme="dark"] .weight-controls button[aria-pressed="true"] {
+    background: #404141;
+}
+
+/* a shadow alone doesn't set a sheet off from a dark page */
+[data-theme="dark"] .sheet-panel {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 12px 48px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="dark"] .cal-panel {
+    box-shadow: -6px 0 24px rgba(0, 0, 0, 0.18);
+}
+
+.theme-button {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--app-text-soft);
+    background: transparent;
+}
+
+.theme-button:hover {
+    background: var(--app-surface-alt);
+}
+
+/* in the phone layout it is under 전체 */
+@media (max-width: 767px), (max-width: 999px) and (orientation: portrait),
+    (max-device-width: 500px), (max-device-height: 500px) {
+    .theme-button {
+        display: none;
     }
 }

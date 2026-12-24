@@ -91,8 +91,13 @@ call `openPage()` from `/app.js`).
   전체. Ids `0`/`1`/`2`/`5`/`7` are retired (홈/미니게임/그림판/
   자산관리/프로필, all removed) — left unused rather than renumbering
   everything.
-- Theme: **one light theme, no dark mode and no toggle.** Every colour is an
-  `--app-*` custom property defined once on `:root` in `style.css`. Palette is
+- Theme: **light and dark, following the system unless chosen** (`localStorage`
+  `theme`). The script at the top of `index.html` sets `<html data-theme>` before
+  the first paint; `features/theme.js` is the menu (the header's round button, or
+  전체 → 화면 모드). Dark only swaps custom properties (`--app-*` on `:root`,
+  `--cal-*` on `.cal-shell, .sheet`), plus a few rules at the end of `style.css`.
+  Category colours and their ink are the same in both. Code that paints by itself
+  listens to `themechange` on `window`. The light palette is
   Toss-inspired: near-white greys, a single blue accent (`--app-primary`
   #3182F6), filled surfaces rather than borders. `features/weight.js` reads
   these tokens at paint time via `cssVar()`, so renaming one breaks the chart.
@@ -410,7 +415,7 @@ that every plotted point is measured data.
    page id to the whitelist in `app.js`'s `initAuth(...)` callback.
 5. If it needs data: add tables + RLS (+ a `migrations/*.sql` record) and read
    through `/supabaseClient.js`.
-6. `style.css`: add styles using the `--app-*` tokens (light theme only).
+6. `style.css`: add styles using the `--app-*` tokens (never a bare colour, so that dark works).
 
 ## Workflow notes
 

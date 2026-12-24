@@ -1185,6 +1185,7 @@ export function renderCalendar(next = "month") {
         document.addEventListener("visibilitychange", refreshOnReturn);
         window.addEventListener("focus", refreshOnReturn);
         window.addEventListener("resize", onResize);
+        window.addEventListener("themechange", draw);
         stopListening = () => {
             onStoreChange(() => {});
             onUpdateFound(() => {});
@@ -1195,6 +1196,7 @@ export function renderCalendar(next = "month") {
             document.removeEventListener("visibilitychange", refreshOnReturn);
             window.removeEventListener("focus", refreshOnReturn);
             window.removeEventListener("resize", onResize);
+            window.removeEventListener("themechange", draw);
         };
     }
     resolveOwner();

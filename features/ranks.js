@@ -47,7 +47,7 @@ const GAMES = {
             { key: "grandmaster", label: "그랜드마스터", short: "그마", color: "#7c4dff" },
             { key: "champion", label: "챔피언", short: "챔피언", color: "#c2368f" },
             // a leaderboard placement, not a tier: no divisions, no progress
-            { key: "top500", label: "Top 500", short: "Top500", color: "#1f2937", noDivision: true }
+            { key: "top500", label: "Top 500", short: "Top500", color: "var(--rk-top500)", noDivision: true }
         ],
         // listed low to high, the way the game counts them
         divisions: [5, 4, 3, 2, 1]
@@ -904,11 +904,11 @@ function drawRankChart(node, series, options = {}) {
     for (const tick of timeTicks(start, end, x, compact ? 52 : 64)) {
         layers.push(svg("line", {
             x1: x(tick.time), x2: x(tick.time), y1: pad.top, y2: pad.top + plotH,
-            stroke: "#191f28", "stroke-opacity": "0.06"
+            stroke: "var(--app-text)", "stroke-opacity": "0.06"
         }));
         const label = svg("text", {
             x: x(tick.time), y: height - 8, "text-anchor": "middle",
-            fill: "#8b95a1", "font-size": "11", "font-weight": "600"
+            fill: "var(--app-muted)", "font-size": "11", "font-weight": "600"
         });
         label.textContent = tick.label;
         layers.push(label);
@@ -940,7 +940,7 @@ function drawRankChart(node, series, options = {}) {
             const measured = point.record.progress !== null;
             layers.push(svg("circle", {
                 cx: point.px, cy: point.py, r: "3.5",
-                fill: measured ? line.color : "#ffffff", stroke: line.color, "stroke-width": "2"
+                fill: measured ? line.color : "var(--app-surface)", stroke: line.color, "stroke-width": "2"
             }));
             dots.push({ ...point, line });
         }

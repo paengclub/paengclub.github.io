@@ -816,6 +816,7 @@ function bindControls() {
 
     resizeHandler = () => renderChart({ keepScroll: true });
     window.addEventListener("resize", resizeHandler);
+    window.addEventListener("themechange", resizeHandler); // the canvas has the old colours
 
     // Panning moves the window, so repaint with the new offset — coalesced to
     // one repaint per frame.
@@ -832,7 +833,10 @@ function bindControls() {
 }
 
 export function cleanupWeightTracker() {
-    if (resizeHandler) window.removeEventListener("resize", resizeHandler);
+    if (resizeHandler) {
+        window.removeEventListener("resize", resizeHandler);
+        window.removeEventListener("themechange", resizeHandler);
+    }
     if (scrollHandler && scroller) scroller.removeEventListener("scroll", scrollHandler);
     if (scrollFrame !== null) window.cancelAnimationFrame(scrollFrame);
     resizeHandler = null;

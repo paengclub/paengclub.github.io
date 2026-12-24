@@ -5,6 +5,24 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <meta name="color-scheme" content="light" />
         <meta name="theme-color" content="#ffffff" />
+        <!-- before the styles, so that dark never flashes white; the choice is made in features/theme.js -->
+        <script>
+            (function () {
+                var media = matchMedia("(prefers-color-scheme: dark)");
+                window.applyTheme = function () {
+                    var chosen = null;
+                    try { chosen = localStorage.getItem("theme"); } catch (error) { /* private mode */ }
+                    var theme = chosen === "light" || chosen === "dark" ? chosen : media.matches ? "dark" : "light";
+                    document.documentElement.dataset.theme = theme;
+                    document.querySelector('meta[name="color-scheme"]').content = theme;
+                    document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#1d1e1e" : "#ffffff";
+                    window.dispatchEvent(new Event("themechange"));
+                };
+                window.applyTheme();
+                media.addEventListener("change", window.applyTheme);
+                window.addEventListener("storage", window.applyTheme); // chosen in another tab
+            })();
+        </script>
         <title>PaengClub</title>
         <link rel="icon" href="images/favicon.ico">
         <!-- installable as an app: manifest.webmanifest + the iOS equivalents -->
@@ -39,6 +57,7 @@
                     <!-- shown by features/install.js in phone browsers only -->
                     <button id="installButton" class="install-button" type="button" hidden>앱 설치</button>
                     <div id="authArea" class="auth-area"></div>
+                    <button id="themeButton" class="theme-button" type="button" aria-label="화면 모드" title="화면 모드" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
                 </div>
             </div>
         </nav>
