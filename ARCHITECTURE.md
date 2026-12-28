@@ -386,6 +386,8 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   (`--view-height`), or the on-screen keyboard would cover them.
 - Keep inputs at 16px or more (iOS zooms in otherwise), touch targets at 44px,
   and add `env(safe-area-inset-*)` to anything fixed to a screen edge.
+- `.top-edge` in `index.html` is invisible but keeps iPadOS from blurring the top of the
+  installed app (see `style.css`); nothing may lie over it there but dialogs.
 - `.sheet` is `overflow: clip`. As `hidden` it could still be scrolled, and the
   browser did that to show the focused button, cancelling the slide-in. The panel
   itself takes the first focus, so no button starts with a ring.

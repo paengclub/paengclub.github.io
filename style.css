@@ -3298,7 +3298,7 @@ h5.wiki-heading {
 
 .cal-panel-head h2 {
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 660;
 }
 
 .cal-panel-head small {
@@ -3471,7 +3471,7 @@ h5.wiki-heading {
 .cal-card-text strong {
     display: block;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 550;
     line-height: 1.35;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -3482,7 +3482,7 @@ h5.wiki-heading {
     align-items: center;
     gap: 5px;
     font-size: 11px;
-    font-weight: 500;
+    font-weight: 460;
     line-height: 1.4;
 }
 
@@ -6266,6 +6266,32 @@ body {
 
 .app-nav {
     padding-top: env(safe-area-inset-top);
+}
+
+/* Since iPadOS 26 the system blurs the top of an installed app, about 40px deep, unless
+   it finds a plain colour there: it looks 4px below the edge for something fixed, as
+   wide as the screen and more than 10px high (fixedContainerEdges in WebKit). This is
+   that, in every page and from the first frame. It reads the colour from the style;
+   clipped to text that isn't there, nothing is painted. */
+.top-edge {
+    display: none;
+}
+
+@media (display-mode: standalone) {
+    @supports (-webkit-touch-callout: none) {
+        .top-edge {
+            position: fixed;
+            top: 0;
+            right: 0;
+            left: 0;
+            z-index: 2147483647;
+            display: block;
+            height: 12px;
+            background-color: var(--app-surface);
+            -webkit-background-clip: text;
+            background-clip: text;
+        }
+    }
 }
 
 .nav-buttons .icon {
