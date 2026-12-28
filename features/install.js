@@ -3,7 +3,7 @@
 // browser; later from the 앱 설치 button in the header or the 전체 tab.
 // Exports initInstallGuide, canInstall, openInstall, openUsage.
 import { getCurrentSession } from "/features/auth.js";
-import { HANDHELD, IOS, IPAD, STANDALONE } from "/lib/device.js";
+import { HANDHELD, IOS, IPAD, STANDALONE, hasPanel } from "/lib/device.js";
 import { el, svg } from "/lib/dom.js";
 import { closeButton, openSheet, sheetHead, sheetOpen } from "/lib/sheet.js";
 
@@ -105,12 +105,12 @@ function drawUsage(body, sheet) {
         sheetHead("캘린더 사용법", { right: closeButton(sheet) }),
         el("div", { class: "guide", "data-scroll": "" }, [
             el("ul", { class: "guide-list" }, [
-                line("tap", "날짜 누르기", "그날의 일정이 떠요."),
+                line("tap", "날짜 누르기", hasPanel() ? "그날의 일정이 오른쪽에 보여요." : "그날의 일정이 떠요."),
                 line("add", "날짜를 꾹 누르기", "바로 새 일정을 적어요."),
                 line("drag", "꾹 누른 채 옆으로 끌기", "여러 날 이어지는 일정을 만들어요."),
                 line("swipe", "달력을 좌우로 밀기", "이전 달과 다음 달로 넘어가요."),
-                line("row", "일정을 왼쪽으로 밀기", "삭제 버튼이 나와요. 꾹 눌러 끌면 순서가 바뀌어요."),
-                line("open", "날짜 창의 일정을 꾹 눌러 목록 밖으로 끌기", "다른 날짜에 놓아 옮기거나 복사해요. 다른 손가락으로 밀면 달이 넘어가요."),
+                line("row", `일정을 ${hasPanel() ? "오른쪽" : "왼쪽"}으로 밀기`, "삭제 버튼이 나와요. 꾹 눌러 끌면 순서가 바뀌어요."),
+                line("open", "그날의 일정을 꾹 눌러 목록 밖으로 끌기", "다른 날짜에 놓아 옮기거나 복사해요. 다른 손가락으로 밀면 달이 넘어가요."),
                 line("tag", "일정에 #친구이름 달기", "모아보기에서 언제 마지막으로 만났는지 바로 보여요.")
             ]),
             getCurrentSession() ? null : el("p", { class: "guide-note", text: "캘린더는 로그인하면 쓸 수 있어요." })

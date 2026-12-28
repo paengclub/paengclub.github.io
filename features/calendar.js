@@ -26,7 +26,7 @@ import {
     redrawSheets, segmented, sheetOpen, toast
 } from "/lib/sheet.js";
 import { catchGhosts, drawGhosts } from "/lib/ghosts.js";
-import { ROOMY, WIDE, isPhone, onPhoneChange } from "/lib/device.js";
+import { ROOMY, WIDE, hasPanel, isPhone, onPanelChange, onPhoneChange } from "/lib/device.js";
 import {
     WEEKDAYS, clock, dayLabel, expand, fitWeek, inkOn, inOrder, makeDay, packWeek, partsOf, plainEntry, relativeLabel,
     shiftMonth, spokenTime, toDateString, toDay, today, weeksOf
@@ -194,11 +194,11 @@ function goMonth(by) {
     draw();
 }
 
-// Choosing the day that is already chosen goes on to the form beside it (wide
-// screens); on phones it opens the day again.
+// Choosing the day that is already chosen goes on to a new entry where the day is
+// beside the month; on phones it opens the day again.
 function selectDay(day) {
-    if (day === selected && isMine() && !isPhone() && panel === "day") {
-        composer.focus();
+    if (day === selected && isMine() && hasPanel() && panel === "day") {
+        addOn(day);
         return;
     }
     panel = "day";
@@ -210,7 +210,7 @@ function selectDay(day) {
         month = at;
     }
     draw();
-    if (isPhone() && !daySheet) openDaySheet();
+    if (!hasPanel() && !daySheet) openDaySheet();
 }
 
 // Clicking an entry in the month (wide screens): the day it was clicked on, where it
@@ -649,11 +649,11 @@ function drawWeek(week, entries, shown, lines) {
 // The month never scrolls: every week is equally high and shows what fits. The
 // numbers are those of .cal-week in style.css: the date, then line by line.
 function linesFor(weeks) {
-    const [date, line] = !isPhone() ? [30, lineFor(weeks)] : ROOMY.matches ? [31, 25] : [24, 21];
+    const [date, line] = !isPhone() ? [30, lineFor(weeks)] : hasPanel() ? [31, lineFor(weeks)] : ROOMY.matches ? [31, 25] : [24, 21];
     return Math.max(Math.floor((gridHeight / weeks.length - date) / line), 1);
 }
 
-// Wide screens: entries are as large as they can be while a day still shows five.
+// Beside the day panel: entries are as large as they can be while a day still shows five.
 function lineFor(weeks) {
     return Math.min(Math.max(Math.floor((gridHeight / weeks.length - 30) / 5), 19), 25);
 }
@@ -680,7 +680,7 @@ function drawMonth() {
     grid.querySelector(`[data-day="${stop}"]`).tabIndex = 0;
 
     const node = el("div", {
-        style: isPhone() ? null : `--chip:${lineFor(weeks) - 3}px`,
+        style: hasPanel() ? `--chip:${lineFor(weeks) - 3}px` : null,
         class: `cal-month${loading ? " loading" : ""}`, "aria-busy": String(loading), "data-keep": `${month.year}-${month.month}`,
         // the bars turn into the entries by themselves (catchGhosts), so that is a new scene
         "data-scene": `month-${month.year}-${month.month}-${together ? "all" : ownerId}${loading ? "-loading" : ""}`, onkeydown: dayKeys
@@ -832,7 +832,7 @@ function card(entry, { sortable = false, open = null, move = null, day = entry.s
     // a repeating item has one state per date, so without a date there is none
     const checkable = mine && (entry.date || !item.repeat_type);
     return el("div", {
-        class: "cal-card", style: tint(entry), "data-move": entry.key, "data-sort": sortable ? entry.key : null, "data-swipe": mine ? (isPhone() ? "left" : "right") : null, // wide screens: the month is on the left, and taking an entry there goes that way
+        class: "cal-card", style: tint(entry), "data-move": entry.key, "data-sort": sortable ? entry.key : null, "data-swipe": mine ? (hasPanel() ? "right" : "left") : null, // with the day beside it the month is on the left, and taking an entry there goes that way
         "data-carry": mine && (entry.date || !item.repeat_type) ? entry.key : null, "data-grab": day
     }, [
         mine ? el("button", {
@@ -935,7 +935,7 @@ function drawPanel(closer = null) {
         const sortable = isMine() && movable(entry);
         return card(entry, { sortable, day, move: sortable ? move(entry) : null });
     }));
-    if (entries.length === 0 && !waiting() && (!isMine() || !isPhone())) list.append(el("p", { class: "empty-line", text: "일정이 없어요" }));
+    if (entries.length === 0 && !waiting() && (!isMine() || hasPanel())) list.append(el("p", { class: "empty-line", text: "일정이 없어요" }));
     rowGestures(list, (keys) => saveKeys(day, keys));
     return [
         el("header", { class: "cal-panel-head", "data-drag": "" }, [
@@ -1186,7 +1186,10 @@ function drawView() {
     const missing = shownOwners().some((id) => !store.owners.has(id));
     const empty = view === "month" && waiting();
     if (!empty && (!together && !(ownerId && canOpen(ownerId)) || loadError && missing)) return [...head, drawClosed(ownerId)];
-    if (!browsing && view !== "todo") return [...head, el("div", { class: "cal-frame" }, [el("div", { class: "cal-main" }, [drawToolbar(), drawMonth()])])];
+    if (!browsing && view !== "todo") return [...head, el("div", { class: "cal-frame" }, [
+        el("div", { class: "cal-main" }, [drawToolbar(), drawMonth()]),
+        hasPanel() ? el("aside", { class: "cal-panel", "aria-label": "일별 할 일" }, drawPanel()) : null
+    ])];
     if (missing) return [...head, el("p", { class: "empty-line", text: "불러오는 중…" })];
     return view === "todo" ? drawTodo(head[0]) : [...head, ...browseBody(browseScope())];
 }
@@ -1254,7 +1257,7 @@ function draw() {
     const kept = new Map([...shell.querySelectorAll("[data-keep]")].map((node) => [node.dataset.keep, [node.scrollTop, node.scrollLeft]]));
     const open = waiting() || together !== null || (ownerId !== null && canOpen(ownerId));
     const failedToLoad = loadError && shownOwners().some((id) => !store.owners.has(id));
-    const wide = WIDE.matches && (Boolean(myId()) || otherPeople().length > 0); // else there is nothing to choose
+    const wide = WIDE.matches && !isPhone() && (Boolean(myId()) || otherPeople().length > 0); // else there is nothing to choose
     const fill = () => shell.replaceChildren(...(isPhone() ? drawView() : [
         wide ? sideMenu() : drawPeople(),
         open && !failedToLoad ? el("div", { class: "cal-frame" }, [
@@ -1397,9 +1400,14 @@ export function renderCalendar(next = "month") {
             daySheet?.close();
             visit = null;
             if (isPhone()) {
+                panel = "day";
                 ownerId = myId();
                 together = null;
             }
+            draw();
+        });
+        const stopPanel = onPanelChange(() => { // a tablet was turned
+            daySheet?.close();
             draw();
         });
         document.addEventListener("keydown", onKey);
@@ -1414,6 +1422,7 @@ export function renderCalendar(next = "month") {
             onStoreChange(() => {});
             onUpdateFound(() => {});
             stopPhone();
+            stopPanel();
             document.removeEventListener("keydown", onKey);
             WIDE.removeEventListener("change", draw);
             ROOMY.removeEventListener("change", draw);

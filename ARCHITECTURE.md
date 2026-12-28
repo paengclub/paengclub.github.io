@@ -330,7 +330,7 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   as its padding); the scroll bar takes its room (`--bar`) from the padding; at the
   end of a line the visible glyph lines up with the content, and its touch area
   sticks out. Deleting is a swipe (finger, mouse, touchpad), to the left on
-  phones and to the right on wide screens, where the left is the way to the month,
+  phones and to the right where the day is beside the month (the left is the way there),
   which brings in a separate button 10px beside the card.
 - **The month never scrolls**: weeks are equally high and `fitWeek()` hides what
   doesn't fit behind `+n`.
@@ -348,8 +348,12 @@ Modelled on the Planit app's functions and layout (none of its artwork).
 - **Two layouts, chosen by the shape of the window** (`lib/device.js`; `style.css`
   repeats the same media conditions, so change both). *Phone layout*: up to 767px
   wide, or up to 999px when upright: tablets held upright, foldables, split view.
-  From 600px it gets larger chips and narrower sheets. *Wide layout*: the rest,
-  so tablets on their side and the largest ones upright. Under `hover: none` it
+  From 600px it gets larger chips and narrower sheets. *A tablet on its side* (up to
+  1300px, `SIDE`: an 11-inch iPad) also has the phone layout, but keeps the day panel
+  beside the month, there and at a friend's. `hasPanel()` is what to ask for all that
+  follows from it: no day popup, rows deleted to the right, chip sizes as on wide
+  screens, and the chosen day pressed again starts an entry (in a sheet).
+  *Wide layout*: the rest, so computers and 13-inch tablets. Under `hover: none` it
   has bigger targets, a tap on a chip chooses the day, and the form moves above
   the keyboard.
 - **Phones are upright only**: `keepUpright()` locks installed Android apps, and

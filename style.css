@@ -3989,8 +3989,9 @@ html.has-sheet {
 }
 
 /* menus sit next to their button on wide screens */
-@media (min-width: 1000px) and (min-device-width: 501px) and (min-device-height: 501px),
-    (min-width: 768px) and (orientation: landscape) and (min-device-width: 501px) and (min-device-height: 501px) {
+@media (min-width: 1301px) and (min-device-width: 501px) and (min-device-height: 501px),
+    (min-width: 1000px) and (orientation: portrait) and (min-device-width: 501px) and (min-device-height: 501px),
+    (hover: hover) and (min-device-width: 901px) and (min-width: 768px) and (orientation: landscape) and (min-device-width: 501px) and (min-device-height: 501px) {
     .sheet-menu::backdrop {
         background: transparent;
     }
@@ -4953,8 +4954,9 @@ html.has-sheet {
 }
 
 /* three columns: people and categories, month, day (features/calendar-side.js) */
-@media (min-width: 1000px) and (min-device-width: 501px) and (min-device-height: 501px),
-    (min-width: 768px) and (orientation: landscape) and (min-device-width: 501px) and (min-device-height: 501px) {
+@media (min-width: 1301px) and (min-device-width: 501px) and (min-device-height: 501px),
+    (min-width: 1000px) and (orientation: portrait) and (min-device-width: 501px) and (min-device-height: 501px),
+    (hover: hover) and (min-device-width: 901px) and (min-width: 768px) and (orientation: landscape) and (min-device-width: 501px) and (min-device-height: 501px) {
     .app-main:has(.cal-shell) {
         padding-top: 20px;
     }
@@ -6271,7 +6273,9 @@ body {
 }
 
 @media (max-width: 767px), (max-width: 999px) and (orientation: portrait),
-    (max-device-width: 500px), (max-device-height: 500px) {
+    (max-device-width: 500px), (max-device-height: 500px),
+    (hover: none) and (orientation: landscape) and (min-width: 768px) and (max-width: 1300px) and (min-device-width: 501px) and (min-device-height: 501px),
+    (max-device-width: 900px) and (orientation: landscape) and (min-width: 768px) and (max-width: 1300px) and (min-device-width: 501px) and (min-device-height: 501px) {
     :root {
         --inset-top: env(safe-area-inset-top);
         --inset-bottom: env(safe-area-inset-bottom);
@@ -6779,7 +6783,9 @@ body {
 
 /* The phone layout on a tablet held upright, a foldable or a window of that size:
    the month as on wide screens, sheets and lists no wider than is comfortable. */
-@media (min-width: 600px) and (max-width: 767px), (min-width: 768px) and (max-width: 999px) and (orientation: portrait) {
+@media (min-width: 600px) and (max-width: 767px), (min-width: 768px) and (max-width: 999px) and (orientation: portrait),
+    (hover: none) and (orientation: landscape) and (min-width: 768px) and (max-width: 1300px) and (min-device-width: 501px) and (min-device-height: 501px),
+    (max-device-width: 900px) and (orientation: landscape) and (min-width: 768px) and (max-width: 1300px) and (min-device-width: 501px) and (min-device-height: 501px) {
     .cal-shell,
     .cal-shell:has(.cal-frame) {
         --pad: max(24px, calc((100vw - 680px) / 2));
@@ -6866,9 +6872,52 @@ body {
     }
 }
 
-/* The wide layout under a finger: a tablet on its side. */
-@media (hover: none) and (min-width: 1000px) and (min-device-width: 501px) and (min-device-height: 501px),
-    (hover: none) and (min-width: 768px) and (orientation: landscape) and (min-device-width: 501px) and (min-device-height: 501px) {
+/* The phone layout on a tablet on its side (SIDE in lib/device.js): the month has the
+   day beside it, as on wide screens. */
+@media (hover: none) and (orientation: landscape) and (min-width: 768px) and (max-width: 1300px) and (min-device-width: 501px) and (min-device-height: 501px),
+    (max-device-width: 900px) and (orientation: landscape) and (min-width: 768px) and (max-width: 1300px) and (min-device-width: 501px) and (min-device-height: 501px) {
+    /* the screens with a month use its width, their heads too */
+    .cal-shell:has(.cal-frame) {
+        --pad: 24px;
+    }
+
+    .cal-frame {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(290px, 29vw, 350px);
+    }
+
+    .cal-panel {
+        padding-bottom: 16px;
+    }
+
+    /* a friend's: month or 모아보기, in the same place in both, beside the name */
+    .cal-shell > .cal-owner + .cal-segment {
+        width: 320px;
+        margin: 6px auto 8px;
+    }
+
+    .cal-shell > .cal-owner:not(:has(.cal-people)) + .cal-segment {
+        margin-top: -50px;
+    }
+
+    /* room for all the cards */
+    .cal-piles {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-auto-flow: row;
+        margin: 0;
+        padding: 0;
+        overflow: visible;
+    }
+
+    /* set in calendar.js: as large as five a day allow */
+    .cal-ghosts {
+        --chip: inherit;
+    }
+}
+
+/* The wide layout under a finger: the largest tablets. */
+@media (hover: none) and (min-width: 1301px) and (min-device-width: 501px) and (min-device-height: 501px),
+    (hover: none) and (min-width: 1000px) and (orientation: portrait) and (min-device-width: 501px) and (min-device-height: 501px) {
     .cal-shell:has(.cal-frame) {
         min-height: 440px;
     }
@@ -7059,7 +7108,9 @@ body {
 
 /* in the phone layout it is under 전체 */
 @media (max-width: 767px), (max-width: 999px) and (orientation: portrait),
-    (max-device-width: 500px), (max-device-height: 500px) {
+    (max-device-width: 500px), (max-device-height: 500px),
+    (hover: none) and (orientation: landscape) and (min-width: 768px) and (max-width: 1300px) and (min-device-width: 501px) and (min-device-height: 501px),
+    (max-device-width: 900px) and (orientation: landscape) and (min-width: 768px) and (max-width: 1300px) and (min-device-width: 501px) and (min-device-height: 501px) {
     .theme-button {
         display: none;
     }
