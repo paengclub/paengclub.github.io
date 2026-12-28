@@ -6909,9 +6909,33 @@ body {
         overflow: visible;
     }
 
-    /* set in calendar.js: as large as five a day allow */
+    /* a little less around the entries, for a little more in them; --chip comes from
+       lineFor() in calendar.js: as large as five a day allow */
+    .cal-toolbar {
+        padding: 10px 18px 4px;
+    }
+
+    .cal-weekdays {
+        padding: 4px 0;
+    }
+
     .cal-ghosts {
         --chip: inherit;
+        --gap: 2px;
+        --date: 28px;
+    }
+
+    .cal-week {
+        grid-template-rows: 26px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
+        row-gap: 2px;
+    }
+
+    .cal-day {
+        padding-top: 1px;
+    }
+
+    .cal-chip {
+        font-weight: 530;
     }
 }
 
