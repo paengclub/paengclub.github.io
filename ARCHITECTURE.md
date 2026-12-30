@@ -41,6 +41,7 @@ codebase without reading every file.
   collections.js the pure part of 모아보기: what a tag or category holds, last time, how often
   version.js     the version and release notes; SHELL = what needs re-adding on iPhones
   device.js      which layout the window gets, and what kind of device it is
+  weights.js     the sums of 체중: means, changes, months (pure, tested)
   snapshot.js    my calendar as this device last saw it (localStorage)
   supabase.js    supabase-js itself, vendored; how to update is at its top
   sheet.js       bottom sheets / dialogs / menus / confirms / toasts (one component)
@@ -53,7 +54,8 @@ codebase without reading every file.
 /features        one module per tab; each renders into #screen and cleans up
   auth.js        Google auth/session + the profile-edit screen. Owns the session.
   timer.js       디데이 (D-day / rank progress bars) — the landing tab for guests
-  weight.js      체중 (weight chart, 년/주/일 buckets), reads from Supabase
+  page.js        the frame of every page but 캘린더, chips of people, redraw() with motion
+  weight.js      체중 (cards, chart in 년/주/일 buckets, records by month); only for `verified_users`
   tier.js        게임 티어 (drag-and-drop tier list, member edit/delete), realtime + poll
   timetable.js   시간표 (Everytime-style weekly class grid, public view / owner edit, 겹쳐보기 overlay)
   ranks.js       랭크 (personal competitive-rank tracker: accounts, per-role ranks)
@@ -81,11 +83,12 @@ Two exceptions, both intentional and pre-existing:
   `features/auth.js` (the
   de-facto "auth/session" module, which also owns profile editing —
   nickname/bio/MBTI live on its `renderProfile()` screen, reached by clicking
-  your avatar in the nav).
+  your avatar in the nav, or 전체 on phones).
 - `features/timer.js` imports `current_rendered_page` from `/app.js` (a small
   circular edge; keep `app.js` at root so this keeps resolving).
 
-There is no other feature→feature coupling, except that `calendar-more.js` opens
+Every page but 캘린더 is framed by `features/page.js`, which goes back to 전체 through
+`openPage()`. There is no other feature→feature coupling, except that `calendar-more.js` opens
 the guide in `install.js` (the `calendar*.js` files are one feature; they also
 call `openPage()` from `/app.js`).
 
@@ -113,6 +116,14 @@ call `openPage()` from `/app.js`).
   Toss-inspired: near-white greys, a single blue accent (`--app-primary`
   #3182F6), filled surfaces rather than borders. `features/weight.js` reads
   these tokens at paint time via `cssVar()`, so renaming one breaks the chart.
+- **One look, the calendar's.** `.site-page` (from `page()`) has the calendar's
+  `--cal-*` colours and points `--app-text`/`--app-muted` at them. Wide: one white
+  card, 20px corners, `--cal-shadow`, a 24px title with its buttons at the right.
+  Phone layout: no card and no header (guests keep it, to sign in; `body.signed-in`),
+  the title stays at the top with an arrow back to 전체. Inside: `.cal-people` chips,
+  `segmented()`, cards of a light share of a colour (`color-mix`, 14%), entries of a
+  stronger one with black ink (42%), greys instead of borders. Forms are sheets,
+  questions `confirmSheet()`, results `toast()`.
 
 ## Per-feature contract
 
@@ -147,21 +158,24 @@ first paint is what made tab switches feel slow.
   `9`, 위키 `10`, 캘린더 `11`) are
   whitelisted in `app.js`'s `initAuth(...)` callback so they re-render on
   login/logout.
+- 체중 is the one tab not everybody has: `checkWeightAccess()` asks `verified_users`
+  after each start and sign-in, keeps the answer in `localStorage` (`weight-tab`) for
+  the next start, and shows or hides the `data-page="4"` button (전체 lists only shown
+  ones). The database refuses the rows to everyone else whatever the page does.
 - `profiles` and `timetable` are public to *view*; editing (your own profile
   fields, or your own courses) is gated per-action inside the tab instead of
-  gating the whole tab. No fully login-gated tab currently exists (자산관리 was
-  the one that was; its frontend was removed, see below).
+  gating the whole tab.
 
 ## Data model (Supabase, project `zzxlzczjseeudhwjnwdm`)
 
-Public-read, RLS-guarded. Shared toys are world-readable; personal data is
+RLS-guarded. Shared toys are world-readable; personal data is
 per-user.
 
 | Feature | Tables | Notes |
 |---|---|---|
 | auth/profile | `profiles` | display_name, avatar_url, nickname, bio, mbti; avatars in `avatars` storage bucket; own row editable. Still live: `timetable` reads names/avatars from it |
 | tier | `tier_games` | public read; anyone (anon too) can insert (unranked) and move — anon's UPDATE is narrowed by column privileges to `tier, position`; logged-in members can also rename / re-image (full UPDATE) and delete. Images in `tier-games` bucket (anyone uploads, members delete). Realtime |
-| weight | `weight_people`, `weight_records`, `verified_users` | public read; people in `verified_users` (kept by SQL only) add records, and change or delete only those they added (`recorded_by`) |
+| weight | `weight_people`, `weight_records`, `verified_users` | **private**: only people in `verified_users` (kept by SQL only) read them. They add records, and change or delete only those they added (`recorded_by`) |
 | ranks | `game_accounts`, `game_rank_records` | account: `game`, `name`, `is_public`, `sort_order` (lowest = 본계). Visible if public or yours; records inherit their account's visibility, so making an account private hides its history too. Writes own only, and a record can only be filed under your own account. CHECKs encode Overwatch values (roles, tiers, division 1–5, progress 0–100; Top 500 has neither) |
 | wiki | `wiki_pages`, `wiki_revisions` | public read; members create/edit/delete pages. Saves go through the `wiki_save()` RPC (page update + revision in one transaction, refuses a stale base with `wiki_conflict`); history is append-only (no update/delete policy, cascade on page delete). Titles can't contain `[ ] | #` |
 | timetable | `timetable_courses` | public read (schedules are meant to be shared); insert/update/delete **own only** (`user_id = auth.uid()`); `days` is a `smallint[]` (multi-day courses), `start_minute`/`end_minute` step in 5s |
@@ -201,7 +215,7 @@ alone does nothing until applied.
   counts as a value.
 - Recording is built to be cheap: the form opens pre-filled from that role's
   latest rank, % is optional, and each role card's ▲/▼ logs a one-division
-  change in one tap with an undo in the status line.
+  change in one tap with an undo in the toast.
 - Open Queue (`open`) is always offered in the form, but its card only shows
   once it has a record.
 - **전체 dashboard** (`renderOverview`): with two or more accounts it is the

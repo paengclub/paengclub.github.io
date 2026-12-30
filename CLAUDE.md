@@ -16,6 +16,9 @@ Must-knows:
 - Each `/features/*` exports `renderX()` (mount into `#screen`) + `cleanupX()`
   (release timers/listeners/realtime channels). The shell calls them by numeric
   page id. Build DOM with `el()`/`svg()`, never innerHTML strings.
+- Pages besides 캘린더 are built with `page()` from `features/page.js` and look like
+  the calendar: its `--cal-*` colours, tints instead of borders, `lib/sheet.js` for
+  forms, confirmations and messages (no `window.confirm`, no status lines).
 - Light and dark theme via CSS vars (`--app-*`, `--cal-*`): both sets are at the
   top of their part of `style.css`; use the vars, never a bare colour. No
   Bootstrap — the stylesheet is self-contained.

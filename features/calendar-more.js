@@ -24,7 +24,7 @@ function group(title, children) {
 
 // The pages come from the navigation of wide screens, so there is one list.
 function pages() {
-    return [...document.querySelectorAll(".nav-tabs [data-page]")].filter((button) => button.dataset.page !== "11").map((button) => el("button", {
+    return [...document.querySelectorAll(".nav-tabs [data-page]")].filter((button) => button.dataset.page !== "11" && !button.hidden).map((button) => el("button", {
         type: "button", class: "more-page", "data-focus": `page-${button.dataset.page}`, onclick: () => openPage(Number(button.dataset.page))
     }, [button.querySelector("svg").cloneNode(true), el("span", { text: button.textContent.trim() })]));
 }

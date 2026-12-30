@@ -5,6 +5,7 @@
 // import). Exports renderTimer, cleanupTimer.
 import {itineraries, members} from "/data.js";
 import {current_rendered_page} from "/app.js";
+import {page} from "/features/page.js";
 import {el} from "/lib/dom.js";
 
 const DAY_OF_WEEK = ['일', '월', '화', '수', '목', '금', '토'];
@@ -146,7 +147,7 @@ function setExpanded(toggle, schedule, expand) {
 }
 
 function createExpandAll(cards) {
-    const button = el("button", { class: "secondary-button dday-expand-all", type: "button", text: "모두 펼쳐보기" });
+    const button = el("button", { class: "secondary-button compact", type: "button", text: "모두 펼치기" });
     let expanded = false;
 
     button.addEventListener("click", () => {
@@ -154,7 +155,7 @@ function createExpandAll(cards) {
         for (const card of cards) {
             setExpanded(card.querySelector(".dday-toggle"), card.querySelector(".dday-schedule"), expanded);
         }
-        button.textContent = expanded ? "모두 접기" : "모두 펼쳐보기";
+        button.textContent = expanded ? "모두 접기" : "모두 펼치기";
     });
 
     return button;
@@ -171,11 +172,6 @@ export function renderTimer() {
     if (!root) return;
 
     const cards = members.map((_, memberId) => createCard(memberId));
-    const wrapper = el("section", { class: "page-shell dday-shell" }, [
-        el("div", { class: "dday-grid" }, cards),
-        createExpandAll(cards)
-    ]);
-
-    root.appendChild(wrapper);
+    root.appendChild(page("디데이", { actions: [createExpandAll(cards)] }, [el("div", { class: "dday-grid" }, cards)]));
     updater();
 }

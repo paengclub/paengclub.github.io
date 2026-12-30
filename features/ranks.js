@@ -13,7 +13,7 @@
 //   - the record form opens pre-filled with that role's latest rank,
 //   - progress % is optional (most updates are just "moved a division"),
 //   - each role card has ▲/▼ to log a one-division change in one tap, with an
-//     undo in the status line.
+//     undo in the message at the bottom.
 // With two or more accounts, a 전체 dashboard opens by default: per role the
 // best current and all-time rank, a rank-over-time chart comparing accounts,
 // the current account x role grid, and a feed of recent changes. An account
@@ -21,7 +21,9 @@
 // Exports renderRanks, cleanupRanks.
 import { supabase } from "/supabaseClient.js";
 import { getCurrentSession, signInWithGoogle } from "/features/auth.js";
+import { chips, face, loginHint, page, redraw } from "/features/page.js";
 import { el, svg } from "/lib/dom.js";
+import { closeButton, confirmSheet, openSheet, segmented, sheetHead, toast } from "/lib/sheet.js";
 
 // Tier colours are approximations chosen to be distinct, not official values.
 const GAMES = {
@@ -63,8 +65,6 @@ let viewerId = null;
 const accountByViewer = new Map();
 
 // transient UI state, cleared when leaving the tab
-let form = null; // { role, tier, division, progress, date } while the record form is open
-let accountEditor = null; // null | { mode: "add" } | { mode: "rename", id }
 let showFullHistory = false;
 let undoRecordId = null;
 let busy = false;
@@ -185,8 +185,6 @@ function selectedAccount() {
 
 function selectAccount(id) {
     accountByViewer.set(viewerId, id);
-    setStatus("");
-    form = null;
     showFullHistory = false;
     renderBody();
 }
@@ -202,14 +200,7 @@ function latestFor(accountId, role) {
 }
 
 function setStatus(message, type = "", action = null) {
-    const status = document.getElementById("rkStatus");
-    if (!status) return;
-    status.className = `rk-status ${type}`;
-    // replaceChildren() would print a null child as the text "null"
-    status.replaceChildren(...[
-        message ? el("span", { text: message }) : null,
-        action ? el("button", { class: "text-action", type: "button", text: action.label, onclick: action.run }) : null
-    ].filter(Boolean));
+    if (message) toast(message, { danger: type === "danger", action: action?.label, run: action?.run });
 }
 
 // --- data ------------------------------------------------------------------
@@ -289,15 +280,9 @@ async function write(run, success) {
 
 // --- writes ------------------------------------------------------------------
 
-function addAccount(name, isPublic) {
-    const clean = name.trim().slice(0, 40);
-    if (!clean) {
-        setStatus("계정 이름을 입력해 주세요.", "danger");
-        return;
-    }
+function addAccount(clean, isPublic) {
     const own = accountsOf(sessionUserId());
     const sortOrder = own.length ? Math.max(...own.map((account) => account.sort_order)) + 1 : 0;
-    accountEditor = null;
     write(
         async () => {
             const result = await supabase
@@ -316,10 +301,9 @@ function updateAccount(account, changes, message) {
     write(() => supabase.from("game_accounts").update(changes).eq("id", account.id), { message });
 }
 
-function deleteAccount(account) {
+async function deleteAccount(account) {
     const count = recordsFor(account.id).length;
-    const detail = count ? ` 기록 ${count}개도 함께 삭제됩니다.` : "";
-    if (!window.confirm(`'${account.name}' 계정을 삭제할까요?${detail}`)) return;
+    if (!await confirmSheet(`${account.name} 계정을 삭제할까요?`, "삭제", { text: count ? `기록 ${count}개도 함께 삭제돼요.` : "" })) return;
     accountByViewer.delete(viewerId);
     write(() => supabase.from("game_accounts").delete().eq("id", account.id), { message: "계정을 삭제했어요." });
 }
@@ -358,8 +342,9 @@ function undoLast() {
     write(() => supabase.from("game_rank_records").delete().eq("id", id), { message: "되돌렸어요." });
 }
 
-function deleteRecord(record) {
-    if (!window.confirm(`${shortDate(record.recorded_on)} ${roleOf(record.role).label} ${rankLabel(record)} 기록을 삭제할까요?`)) return;
+async function deleteRecord(record) {
+    const text = `${shortDate(record.recorded_on)} · ${roleOf(record.role).label} · ${rankLabel(record)}`;
+    if (!await confirmSheet("이 기록을 삭제할까요?", "삭제", { text })) return;
     write(() => supabase.from("game_rank_records").delete().eq("id", record.id), { message: "기록을 삭제했어요." });
 }
 
@@ -378,208 +363,120 @@ function quickStep(account, role, dir) {
 
 // --- record form -------------------------------------------------------------
 
-// Start from the role's latest rank: a typical update is one division away.
+// Starts from the role's latest rank: a typical update is one division away.
 function openForm(role) {
     const account = selectedAccount();
-    const latest = account && latestFor(account.id, role);
-    form = {
-        role,
-        tier: latest?.tier || "gold",
-        division: latest?.division ?? 5,
-        progress: "",
-        date: todayString()
-    };
-    renderForm();
-    document.getElementById("rkForm")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-}
+    if (!account) return;
+    const latest = latestFor(account.id, role);
+    const form = { role, tier: latest?.tier || "gold", division: latest?.division ?? 5, progress: "", date: todayString() };
 
-function closeForm() {
-    form = null;
-    renderForm();
-}
-
-function submitForm() {
-    const account = selectedAccount();
-    if (!form || !account) return;
-    const tier = tierOf(form.tier);
-    const progressText = String(form.progress).trim();
-    let progress = null;
-    if (!tier.noDivision && progressText !== "") {
-        progress = Number(progressText);
-        if (!Number.isInteger(progress) || progress < 0 || progress > 100) {
-            setStatus("진행도는 0~100 사이 정수로 입력해 주세요.", "danger");
+    const save = (sheet) => {
+        const tier = tierOf(form.tier);
+        const progressText = String(form.progress).trim();
+        let progress = null;
+        if (!tier.noDivision && progressText !== "") {
+            progress = Number(progressText);
+            if (!Number.isInteger(progress) || progress < 0 || progress > 100) {
+                setStatus("진행도는 0~100 사이 정수로 입력해 주세요.", "danger");
+                return;
+            }
+        }
+        if (!form.date || form.date > todayString()) {
+            setStatus("기록 날짜를 확인해 주세요.", "danger");
             return;
         }
-    }
-    if (!form.date || form.date > todayString()) {
-        setStatus("기록 날짜를 확인해 주세요.", "danger");
-        return;
-    }
-
-    const fields = {
-        role: form.role,
-        tier: form.tier,
-        division: tier.noDivision ? null : form.division,
-        progress,
-        recorded_on: form.date
+        const fields = { role: form.role, tier: form.tier, division: tier.noDivision ? null : form.division, progress, recorded_on: form.date };
+        const label = rankLabel(fields) + (progress !== null ? ` · ${progress}%` : "");
+        sheet.close();
+        insertRecord(account, fields, `${roleOf(form.role).label} ${label} 기록했어요`, true);
     };
-    const label = rankLabel(fields) + (progress !== null ? ` · ${progress}%` : "");
-    const role = roleOf(form.role).label;
-    form = null;
-    insertRecord(account, fields, `${role} ${label} 기록했어요.`, true);
+
+    openSheet({
+        label: "랭크 기록",
+        className: "sheet-form",
+        draw: (body, sheet) => {
+            const tier = tierOf(form.tier);
+            const update = (changes) => {
+                Object.assign(form, changes);
+                sheet.redraw();
+            };
+            const field = (label, node) => el("div", { class: "cal-field" }, [el("span", { text: label }), node]);
+            body.replaceChildren(...[
+                sheetHead("랭크 기록", { right: closeButton(sheet) }),
+                // changing role starts again from that role's own latest rank
+                segmented(game().roles.map(({ key, label }) => [key, label]), form.role, (picked) => {
+                    const known = latestFor(account.id, picked);
+                    update({ role: picked, tier: known?.tier || form.tier, division: known?.division ?? form.division });
+                }, "역할"),
+                field("티어", el("div", { class: "rk-tier-picker" }, game().tiers.map((option) => el("button", {
+                    type: "button",
+                    class: `rk-tier-option${option.key === form.tier ? " active" : ""}`,
+                    style: `--tier:${option.color}`,
+                    "aria-pressed": String(option.key === form.tier),
+                    "data-focus": `tier-${option.key}`,
+                    // division is kept (just not shown or saved) while Top 500 is
+                    // picked, so stepping back to a tier restores it
+                    onclick: () => update({ tier: option.key })
+                }, [el("span", { class: "rk-tier-dot" }), el("span", { text: option.label })])))),
+                tier.noDivision ? null : field("디비전", segmented(game().divisions.map((division) => [division, String(division)]), form.division, (division) => update({ division }), "디비전")),
+                el("div", { class: "cal-field-row" }, [
+                    tier.noDivision ? null : el("label", { class: "cal-field" }, [el("span", { text: "진행도 % (선택)" }), el("input", {
+                        class: "form-control", type: "number", min: "0", max: "100", inputmode: "numeric", value: form.progress, "data-focus": "progress",
+                        oninput: (event) => { form.progress = event.target.value; }
+                    })]),
+                    el("label", { class: "cal-field" }, [el("span", { text: "날짜" }), el("input", {
+                        class: "form-control", type: "date", max: todayString(), value: form.date, "data-focus": "date",
+                        onchange: (event) => { form.date = event.target.value; }
+                    })])
+                ]),
+                el("button", { class: "primary-button", type: "button", text: "기록하기", onclick: () => save(sheet) })
+            ].filter(Boolean));
+        }
+    });
 }
 
-function segmented(options, current, onPick, className = "") {
-    return el("div", { class: `rk-segmented ${className}` }, options.map((option) => el("button", {
-        type: "button",
-        class: option.value === current ? "active" : "",
-        text: option.label,
-        onclick: () => onPick(option.value)
-    })));
-}
-
-function renderForm() {
-    const target = document.getElementById("rkForm");
-    if (!target) return;
-    target.hidden = !form;
-    if (!form) {
-        target.replaceChildren();
-        return;
-    }
-
-    const tier = tierOf(form.tier);
-    const update = (changes) => {
-        Object.assign(form, changes);
-        renderForm();
+// A new account, or with one given its name.
+function openAccount(account = null) {
+    const name = el("input", { class: "form-control", maxlength: "40", placeholder: "예: 본계, Paeng#3123", value: account?.name || "", "data-focus": "name", enterkeyhint: "done", onkeydown: (event) => {
+        if (event.key === "Enter" && !event.isComposing) save();
+    } });
+    const open = el("input", { type: "checkbox", role: "switch", checked: "" });
+    const save = () => {
+        const clean = name.value.trim().slice(0, 40);
+        if (!clean) {
+            setStatus("계정 이름을 입력해 주세요.", "danger");
+            return;
+        }
+        sheet.close();
+        if (account) updateAccount(account, { name: clean }, "이름을 바꿨어요");
+        else addAccount(clean, open.checked);
     };
-    // changing role re-prefills from that role's own latest rank
-    const pickRole = (role) => {
-        const account = selectedAccount();
-        const latest = account && latestFor(account.id, role);
-        update({ role, tier: latest?.tier || form.tier, division: latest?.division ?? form.division });
-    };
-
-    const progressInput = el("input", {
-        class: "form-control rk-progress-input",
-        type: "number",
-        min: "0",
-        max: "100",
-        inputmode: "numeric",
-        placeholder: "선택",
-        value: form.progress
+    const label = account ? "이름 변경" : "계정 추가";
+    const sheet = openSheet({
+        label,
+        className: "sheet-form",
+        draw: (body, self) => body.replaceChildren(...[
+            sheetHead(label, { right: closeButton(self) }),
+            el("label", { class: "cal-field" }, [el("span", { text: "배틀태그 또는 별칭" }), name]),
+            account ? null : el("label", { class: "cal-switch-row" }, [el("span", { text: "다른 사람에게 공개" }), open]),
+            el("button", { class: "primary-button", type: "button", text: account ? "저장" : "추가", onclick: save })
+        ].filter(Boolean))
     });
-    progressInput.addEventListener("input", () => {
-        form.progress = progressInput.value;
-    });
-
-    const dateInput = el("input", { class: "form-control rk-date-input", type: "date", max: todayString(), value: form.date });
-    dateInput.addEventListener("change", () => {
-        form.date = dateInput.value;
-    });
-
-    target.replaceChildren(el("div", { class: "rk-form-inner" }, [
-        el("div", { class: "rk-form-title", text: "랭크 기록" }),
-        el("div", { class: "rk-field" }, [
-            el("span", { class: "rk-field-label", text: "역할" }),
-            segmented(game().roles.map((role) => ({ value: role.key, label: role.label })), form.role, pickRole)
-        ]),
-        el("div", { class: "rk-field" }, [
-            el("span", { class: "rk-field-label", text: "티어" }),
-            el("div", { class: "rk-tier-picker" }, game().tiers.map((option) => el("button", {
-                type: "button",
-                class: `rk-tier-option${option.key === form.tier ? " active" : ""}`,
-                style: `--tier:${option.color}`,
-                // division is kept (just not shown or saved) while Top 500 is
-                // picked, so stepping back to a tier restores it
-                onclick: () => update({ tier: option.key })
-            }, [el("span", { class: "rk-tier-dot" }), el("span", { text: option.label })])))
-        ]),
-        tier.noDivision ? null : el("div", { class: "rk-field-row" }, [
-            el("div", { class: "rk-field" }, [
-                el("span", { class: "rk-field-label", text: "디비전" }),
-                segmented(game().divisions.map((division) => ({ value: division, label: String(division) })), form.division, (division) => update({ division }))
-            ]),
-            el("label", { class: "rk-field" }, [
-                el("span", { class: "rk-field-label", text: "진행도 %" }),
-                progressInput
-            ])
-        ]),
-        el("label", { class: "rk-field" }, [el("span", { class: "rk-field-label", text: "날짜" }), dateInput]),
-        el("div", { class: "rk-form-actions" }, [
-            el("button", { class: "primary-button", type: "button", text: "저장", onclick: submitForm }),
-            el("button", { class: "secondary-button", type: "button", text: "취소", onclick: closeForm })
-        ])
-    ]));
+    name.focus({ preventScroll: true });
 }
 
 // --- view ----------------------------------------------------------------------
 
-function avatarOf(person) {
-    return person.avatar_url
-        ? el("img", { class: "avatar small", referrerpolicy: "no-referrer", src: person.avatar_url, alt: "" })
-        : el("span", { class: "avatar small avatar-fallback", text: displayName(person).slice(0, 1).toUpperCase() });
-}
-
 function renderPeople() {
     const me = sessionUserId();
-    return el("div", { class: "tt-people" }, listedPeople().map((person) => el("button", {
-        type: "button",
-        class: `tt-person-chip${person.id === viewerId ? " active" : ""}`,
-        onclick: () => {
+    return chips("누구의 랭크", listedPeople().map((person) => ({
+        key: person.id, label: person.id === me ? "나" : displayName(person), avatar: face(person.avatar_url, displayName(person)), active: person.id === viewerId,
+        run: () => {
             viewerId = person.id;
-            setStatus("");
-            form = null;
-            accountEditor = null;
             showFullHistory = false;
             renderBody();
         }
-    }, [avatarOf(person), el("span", { text: person.id === me ? `${displayName(person)} (나)` : displayName(person) })])));
-}
-
-function renderAccountEditor() {
-    const editing = accountEditor?.mode === "rename" ? accounts.find((account) => account.id === accountEditor.id) : null;
-    const nameInput = el("input", {
-        class: "form-control",
-        maxlength: "40",
-        placeholder: "배틀태그 또는 별칭 (예: 본계, Paeng#3123)",
-        value: editing?.name || ""
-    });
-    const publicBox = el("input", { type: "checkbox", checked: "" });
-    const save = () => {
-        if (editing) {
-            const clean = nameInput.value.trim().slice(0, 40);
-            if (!clean) return setStatus("계정 이름을 입력해 주세요.", "danger");
-            accountEditor = null;
-            updateAccount(editing, { name: clean }, "이름을 바꿨어요.");
-        } else {
-            addAccount(nameInput.value, publicBox.checked);
-        }
-    };
-    nameInput.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") save();
-        if (event.key === "Escape") {
-            accountEditor = null;
-            renderBody();
-        }
-    });
-    window.setTimeout(() => nameInput.focus(), 0);
-
-    return el("div", { class: "rk-account-editor" }, [
-        nameInput,
-        editing ? null : el("label", { class: "rk-check" }, [publicBox, el("span", { text: "다른 사람에게 공개" })]),
-        el("div", { class: "rk-form-actions" }, [
-            el("button", { class: "primary-button compact", type: "button", text: editing ? "변경" : "추가", onclick: save }),
-            el("button", {
-                class: "secondary-button compact",
-                type: "button",
-                text: "취소",
-                onclick: () => {
-                    accountEditor = null;
-                    renderBody();
-                }
-            })
-        ])
-    ]);
+    })));
 }
 
 function renderAccounts(own) {
@@ -607,10 +504,7 @@ function renderAccounts(own) {
             type: "button",
             class: "rk-account-tab add",
             text: "+ 계정",
-            onclick: () => {
-                accountEditor = { mode: "add" };
-                renderBody();
-            }
+            onclick: () => openAccount()
         }));
     }
 
@@ -637,10 +531,7 @@ function renderAccountTools(account) {
             class: "text-action",
             type: "button",
             text: "이름 변경",
-            onclick: () => {
-                accountEditor = { mode: "rename", id: account.id };
-                renderBody();
-            }
+            onclick: () => openAccount(account)
         }),
         el("button", { class: "text-action danger", type: "button", text: "삭제", onclick: () => deleteAccount(account) })
     ]);
@@ -798,10 +689,10 @@ function chartLegend(series) {
 }
 
 function rangePicker() {
-    return segmented(RANGES, chartRange, (value) => {
+    return segmented(RANGES.map(({ value, label }) => [value, label]), chartRange, (value) => {
         chartRange = value;
         renderBody();
-    });
+    }, "기간");
 }
 
 // Gridlines on a calendar step: weeks for short spans, months beyond that,
@@ -845,7 +736,7 @@ function drawRankChart(node, series, options = {}) {
 
     const domain = options.domain || chartDomain(series);
     if (!domain) {
-        node.replaceChildren(el("div", { class: "rk-chart-empty", text: "아직 기록이 없어요." }));
+        node.replaceChildren(el("div", { class: "rk-chart-empty", text: "아직 기록이 없어요" }));
         return;
     }
     const { start, end } = domain;
@@ -859,7 +750,7 @@ function drawRankChart(node, series, options = {}) {
         }))
         .filter((line) => line.before || line.inside.length);
     if (!lines.length) {
-        node.replaceChildren(el("div", { class: "rk-chart-empty", text: "이 기간에는 기록이 없어요." }));
+        node.replaceChildren(el("div", { class: "rk-chart-empty", text: "이 기간에는 기록이 없어요" }));
         return;
     }
 
@@ -1165,12 +1056,12 @@ function renderOverview(own) {
             el("h2", { class: "rk-subtitle", text: "랭크 추이" }),
             el("div", { class: "rk-chart-controls" }, [
                 segmented(
-                    [{ value: ALL_ROLES, label: "전체" }, ...charted.map((role) => ({ value: role.key, label: role.label }))],
+                    [[ALL_ROLES, "전체"], ...charted.map((role) => [role.key, role.label])],
                     overviewRole,
                     (role) => {
                         overviewRole = role;
                         renderBody();
-                    }
+                    }, "그래프의 역할"
                 ),
                 rangePicker()
             ])
@@ -1182,8 +1073,7 @@ function renderOverview(own) {
     return el("section", { class: "rk-overview" }, [
         summary,
         chartCard,
-        el("h2", { class: "rk-subtitle", text: "현재 현황" }),
-        el("div", { class: "rk-ov-table" }, [head, ...rows]),
+        el("section", {}, [el("h2", { class: "rk-subtitle", text: "현재 현황" }), head, ...rows]),
         renderRecentChanges(list)
     ]);
 }
@@ -1228,7 +1118,7 @@ function renderHistory(account, own) {
     const shown = showFullHistory ? list : list.slice(0, HISTORY_PREVIEW);
 
     return el("section", { class: "rk-history" }, [
-        el("div", { class: "rk-history-title", text: "기록" }),
+        el("h2", { class: "rk-subtitle", text: "기록" }),
         el("ul", {}, shown.map((record) => el("li", { class: "rk-history-row", style: `--tier:${tierOf(record.tier).color}` }, [
             el("span", { class: "rk-history-date", text: shortDate(record.recorded_on) }),
             el("span", { class: "rk-history-role", text: roleOf(record.role).label }),
@@ -1263,9 +1153,8 @@ function renderBody() {
         body.replaceChildren(el("div", { class: "rk-empty-state" }, [
             el("strong", { text: "아직 공개된 랭크가 없어요" }),
             el("span", { text: "로그인하면 내 오버워치 계정을 추가하고 랭크를 기록할 수 있어요." }),
-            el("button", { class: "primary-button compact", type: "button", text: "Google 로그인", onclick: signInWithGoogle })
+            el("button", { class: "primary-button compact", type: "button", text: "구글로 로그인", onclick: signInWithGoogle })
         ]));
-        renderForm();
         return;
     }
 
@@ -1278,60 +1167,40 @@ function renderBody() {
         // first visit: getting started is adding an account
         children.push(el("div", { class: "rk-empty-state" }, [
             el("strong", { text: "오버워치 계정을 추가해 보세요" }),
-            el("span", { text: "본계와 부계를 따로 추가할 수 있고, 계정마다 공개 여부를 정할 수 있어요." })
-        ]), renderAccountEditor());
+            el("span", { text: "본계와 부계를 따로 추가할 수 있고, 계정마다 공개 여부를 정할 수 있어요." }),
+            el("button", { class: "primary-button compact", type: "button", text: "계정 추가", onclick: () => openAccount() })
+        ]));
     } else if (overview) {
         children.push(renderAccounts(own));
-        if (own && accountEditor) children.push(renderAccountEditor());
         children.push(renderOverview(own));
     } else if (account) {
         children.push(renderAccounts(own));
-        if (own && accountEditor) children.push(renderAccountEditor());
         if (own) children.push(renderAccountTools(account));
 
         children.push(renderAccountChart(account));
         const roles = game().roles.filter((role) => !role.optional || recordsFor(account.id, role.key).length > 0);
         children.push(el("div", { class: "rk-cards" }, roles.map((role) => renderRoleCard(account, role, own))));
-        // the form opens right under the card that opened it, above the history
-        if (own) children.push(el("div", { id: "rkForm", class: "rk-form", hidden: "" }));
         children.push(renderHistory(account, own));
     } else {
-        children.push(el("div", { class: "empty-line", text: "공개된 계정이 없어요." }));
+        children.push(el("div", { class: "empty-line", text: "공개된 계정이 없어요" }));
     }
 
-    if (!me) {
-        children.push(el("div", { class: "pdir-login-hint" }, [
-            el("span", { text: "로그인하면 내 랭크를 기록할 수 있어요." }),
-            el("button", { class: "secondary-button compact", type: "button", text: "Google 로그인", onclick: signInWithGoogle })
-        ]));
-    }
+    if (!me) children.push(loginHint("로그인하면 내 랭크를 기록할 수 있어요."));
 
-    body.replaceChildren(...children.filter(Boolean));
-    drawCharts();
-    if (!own) form = null;
-    renderForm();
+    redraw(body, () => {
+        body.replaceChildren(...children.filter(Boolean));
+        drawCharts();
+    });
 }
 
 function renderShell() {
-    const root = document.getElementById("screen");
-    root.replaceChildren(el("section", { class: "page-shell rk-shell" }, [
-        el("div", { class: "app-panel" }, [
-            el("div", { class: "section-header" }, [
-                el("h1", { class: "section-title", text: "랭크" }),
-                el("span", { class: "rk-game", text: game().label })
-            ]),
-            el("div", { id: "rkBody" }),
-            el("div", { id: "rkStatus", class: "rk-status" })
-        ])
-    ]));
+    document.getElementById("screen").replaceChildren(page("랭크", { note: game().label }, [el("div", { id: "rkBody", class: "page-body" })]));
 }
 
 export function cleanupRanks() {
     if (chartResizeHandler) window.removeEventListener("resize", chartResizeHandler);
     chartResizeHandler = null;
     charts = [];
-    form = null;
-    accountEditor = null;
     undoRecordId = null;
     showFullHistory = false;
 }

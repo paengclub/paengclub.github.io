@@ -8,7 +8,9 @@
 // Exports renderGameTier, cleanupGameTier.
 import { supabase } from "/supabaseClient.js";
 import { getCurrentSession } from "/features/auth.js";
+import { page } from "/features/page.js";
 import { el } from "/lib/dom.js";
+import { closeButton, confirmSheet, openSheet, sheetHead, toast } from "/lib/sheet.js";
 
 const TIERS = [
     { key: "S", label: "S", color: "#ef4444" },
@@ -25,16 +27,12 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const games = new Map();
 let gameChannel = null;
 let refreshTimer = null;
-let addFormOpen = false;
 let dragState = null;
 let editMode = false;
-let editingId = null;
 
+// Results and complaints; a plain "" says nothing.
 function setStatus(message, type = "") {
-    const status = document.getElementById("tierStatus");
-    if (!status) return;
-    status.className = `tier-status ${type}`;
-    status.textContent = message;
+    if (message) toast(message, { danger: type === "danger" });
 }
 
 function sortedGamesForTier(tier) {
@@ -62,7 +60,6 @@ async function loadGames(showErrors = true) {
     games.clear();
     for (const game of data || []) games.set(game.id, game);
     renderBoard();
-    syncEditor();
 }
 
 function subscribeGames() {
@@ -75,7 +72,6 @@ function subscribeGames() {
             if (payload.eventType === "DELETE") games.delete(payload.old.id);
             else games.set(payload.new.id, payload.new);
             renderBoard();
-            syncEditor();
         })
         .subscribe();
 }
@@ -137,7 +133,7 @@ async function addGame(name, file) {
         return false;
     }
 
-    setStatus(`"${cleanName}" 추가 완료`, "success");
+    setStatus(`${cleanName} 추가했어요`, "success");
     await loadGames(false);
     return true;
 }
@@ -201,26 +197,24 @@ async function saveGame(game, name, file) {
     }
     if (changes.image_url) await removeImage(game.image_url);
 
-    setStatus(`"${cleanName}" 수정 완료`, "success");
-    editingId = null;
+    setStatus(`${cleanName} 저장했어요`, "success");
     await loadGames(false);
     return true;
 }
 
 async function deleteGame(game) {
-    if (!window.confirm(`"${game.name}"을(를) 삭제할까요? 되돌릴 수 없어요.`)) return;
+    if (!await confirmSheet(`${game.name} 삭제할까요?`, "삭제", { text: "되돌릴 수 없어요." })) return false;
     const { data, error } = await supabase.from("tier_games").delete().eq("id", game.id).select("id");
     if (error || !data?.length) {
         setStatus(error?.message || "삭제 권한이 없어요. 다시 로그인해 주세요.", "danger");
-        return;
+        return false;
     }
     await removeImage(game.image_url);
     games.delete(game.id);
-    editingId = null;
-    setStatus(`"${game.name}" 삭제 완료`, "success");
+    setStatus(`${game.name} 삭제했어요`, "success");
     renderBoard();
-    syncEditor();
     await loadGames(false);
+    return true;
 }
 
 function computeDropIndex(dropzone, x, y, excludeId) {
@@ -319,7 +313,7 @@ function startDrag(event, gameId, itemEl) {
 
 function renderTierItem(game) {
     const item = el("div", {
-        class: `tier-item${editMode && game.id === editingId ? " is-selected" : ""}`,
+        class: "tier-item",
         "data-game-id": game.id,
         title: editMode ? `${game.name} 수정` : game.name
     }, [
@@ -334,10 +328,7 @@ function renderTierItem(game) {
         startDrag(event, game.id, item);
     });
     item.addEventListener("click", () => {
-        if (!editMode) return;
-        editingId = game.id;
-        renderBoard();
-        syncEditor(true);
+        if (editMode) openGame(game);
     });
 
     return item;
@@ -351,7 +342,7 @@ function renderTierRow(tierDef) {
     }, rowGames.map(renderTierItem));
 
     return el("div", { class: "tier-row" }, [
-        el("div", { class: "tier-label", style: `background:${tierDef.color}`, text: tierDef.label }),
+        el("div", { class: "tier-label", style: `--cat:${tierDef.color}`, text: tierDef.label }),
         dropzone
     ]);
 }
@@ -361,7 +352,7 @@ function renderPoolRow() {
     const dropzone = el("div", {
         class: "tier-dropzone tier-pool-zone",
         "data-tier": POOL_TIER
-    }, poolGames.length ? poolGames.map(renderTierItem) : [el("span", { class: "empty-line", text: "미분류 게임 없음" })]);
+    }, poolGames.length ? poolGames.map(renderTierItem) : [el("span", { class: "empty-line", text: "미분류 게임이 없어요" })]);
 
     return el("div", { class: "tier-row tier-pool" }, [
         el("div", { class: "tier-label tier-label-pool", text: "미분류" }),
@@ -382,127 +373,45 @@ function setEditMode(on) {
         return;
     }
     editMode = on;
-    editingId = null;
     const toggle = document.getElementById("tierEditToggle");
     if (toggle) {
         toggle.textContent = editMode ? "완료" : "편집";
         toggle.classList.toggle("active", editMode);
     }
-    if (editMode) toggleAddForm(false);
-    setStatus("");
+    document.getElementById("tierHint").hidden = !editMode;
     renderBoard();
-    syncEditor();
 }
 
-// The edit panel: a hint until a game is picked, then that game's form. Only
-// rebuilt when the picked game changes (or vanishes), so a poll refresh never
-// wipes what you're typing.
-let editorFor = undefined;
-
-function syncEditor(force = false) {
-    const target = document.getElementById("tierEditPanel");
-    if (!target) return;
-    if (editingId && !games.has(editingId)) editingId = null;
-    target.hidden = !editMode;
-    const key = editMode ? editingId : undefined;
-    if (!force && key === editorFor) return;
-    editorFor = key;
-
-    if (!editMode) {
-        target.replaceChildren();
-        return;
-    }
-    const game = editingId && games.get(editingId);
-    if (!game) {
-        target.replaceChildren(el("div", { class: "tier-edit-hint", text: "수정하거나 삭제할 게임을 눌러 주세요." }));
-        return;
-    }
-
-    const preview = el("img", { class: "tier-edit-preview", src: game.image_url, alt: "" });
-    const nameInput = el("input", { type: "text", class: "form-control", maxlength: String(MAX_NAME_LENGTH), value: game.name });
-    const fileInput = el("input", { type: "file", class: "form-control", accept: "image/*" });
-    fileInput.addEventListener("change", () => {
+// Adding a game, or with one given changing it.
+function openGame(game = null) {
+    if (dragState) return;
+    const preview = el("img", { class: "tier-preview", src: game?.image_url || null, alt: "", hidden: game ? null : "" });
+    const nameInput = el("input", { type: "text", class: "form-control", placeholder: "게임 이름", maxlength: String(MAX_NAME_LENGTH), value: game?.name || "" });
+    const fileInput = el("input", { type: "file", hidden: "", accept: "image/*", onchange: () => {
         const file = fileInput.files?.[0];
-        if (file) preview.src = URL.createObjectURL(file);
-    });
-    const save = el("button", {
-        class: "primary-button",
-        type: "button",
-        text: "저장",
-        onclick: async () => {
-            save.disabled = true;
-            await saveGame(game, nameInput.value, fileInput.files?.[0]);
-            save.disabled = false;
-        }
-    });
-
-    target.replaceChildren(el("div", { class: "tier-edit-body" }, [
-        preview,
-        el("div", { class: "tier-edit-fields" }, [
-            el("label", { class: "tier-edit-field" }, [el("span", { text: "이름" }), nameInput]),
-            el("label", { class: "tier-edit-field" }, [el("span", { text: "이미지 교체 (선택)" }), fileInput]),
-            el("div", { class: "tier-edit-actions" }, [
-                save,
-                el("button", {
-                    class: "secondary-button",
-                    type: "button",
-                    text: "취소",
-                    onclick: () => {
-                        editingId = null;
-                        renderBoard();
-                        syncEditor();
-                    }
-                }),
-                el("button", { class: "secondary-button danger", type: "button", text: "삭제", onclick: () => deleteGame(game) })
-            ])
-        ])
-    ]));
-}
-
-function toggleAddForm(open) {
-    addFormOpen = open;
-    const form = document.getElementById("tierAddForm");
-    if (form) form.classList.toggle("open", addFormOpen);
-}
-
-function renderAddForm() {
-    const nameInput = el("input", {
-        type: "text",
-        class: "form-control",
-        placeholder: "게임 이름",
-        maxlength: String(MAX_NAME_LENGTH)
-    });
-    const fileInput = el("input", {
-        type: "file",
-        class: "form-control",
-        accept: "image/*"
-    });
-    const submit = el("button", {
-        class: "primary-button",
-        type: "button",
-        text: "추가",
-        onclick: async () => {
-            submit.disabled = true;
-            const ok = await addGame(nameInput.value, fileInput.files?.[0]);
-            submit.disabled = false;
-            if (ok) {
-                nameInput.value = "";
-                fileInput.value = "";
-                toggleAddForm(false);
-            }
-        }
-    });
-    const cancel = el("button", {
-        class: "secondary-button",
-        type: "button",
-        text: "취소",
-        onclick: () => toggleAddForm(false)
-    });
-
-    return el("div", { id: "tierAddForm", class: "tier-add-form" }, [
-        el("div", { class: "tier-add-row" }, [nameInput, fileInput]),
-        el("div", { class: "tier-add-actions" }, [submit, cancel])
-    ]);
+        if (!file) return;
+        preview.src = URL.createObjectURL(file);
+        preview.hidden = false;
+        pick.textContent = "다른 이미지 고르기";
+    } });
+    const pick = el("button", { type: "button", class: "secondary-button", text: game ? "이미지 바꾸기" : "이미지 고르기", onclick: () => fileInput.click() });
+    const save = el("button", { type: "button", class: "primary-button", text: game ? "저장" : "추가", onclick: async () => {
+        save.disabled = true;
+        const file = fileInput.files?.[0];
+        const done = await (game ? saveGame(game, nameInput.value, file) : addGame(nameInput.value, file));
+        save.disabled = false;
+        if (done) sheet.close();
+    } });
+    const remove = game ? el("button", { type: "button", class: "text-action danger", text: "이 게임 삭제", onclick: async () => {
+        if (await deleteGame(game)) sheet.close();
+    } }) : null;
+    const label = game ? "게임 수정" : "게임 추가";
+    const sheet = openSheet({ label, className: "sheet-form", draw: (body, self) => body.replaceChildren(...[
+        sheetHead(label, { right: closeButton(self) }),
+        el("div", { class: "tier-image" }, [preview, pick, fileInput]),
+        el("label", { class: "cal-field" }, [el("span", { text: "이름" }), nameInput]),
+        save, remove
+    ].filter(Boolean)) });
 }
 
 function teardown() {
@@ -515,11 +424,8 @@ function teardown() {
     endDrag();
     window.removeEventListener("pointermove", onPointerMove);
     window.removeEventListener("pointerup", onPointerUp);
-    // transient UI: every visit starts out of edit mode with forms closed
+    // every visit starts out of edit mode
     editMode = false;
-    editingId = null;
-    editorFor = undefined;
-    addFormOpen = false;
 }
 
 export function cleanupGameTier() {
@@ -532,39 +438,16 @@ export async function renderGameTier() {
     if (!root) return;
 
     root.replaceChildren();
-    const wrapper = el("section", { class: "page-shell tier-shell" });
-    const panel = el("div", { class: "app-panel tier-panel" });
-
-    panel.append(
-        el("div", { class: "section-header" }, [
-            el("h1", { class: "section-title", text: "게임 티어" }),
-            el("div", { class: "tier-header-actions" }, [
-                el("button", {
-                    id: "tierEditToggle",
-                    class: "secondary-button",
-                    type: "button",
-                    text: "편집",
-                    onclick: () => setEditMode(!editMode)
-                }),
-                el("button", {
-                    class: "secondary-button",
-                    type: "button",
-                    text: "+ 게임 추가",
-                    onclick: () => {
-                        if (editMode) setEditMode(false);
-                        toggleAddForm(!addFormOpen);
-                    }
-                })
-            ])
-        ]),
-        renderAddForm(),
-        el("div", { id: "tierEditPanel", class: "tier-edit-panel", hidden: "" }),
-        el("div", { id: "tierStatus", class: "tier-status", text: "" }),
+    root.appendChild(page("게임 티어", { actions: [
+        el("button", { id: "tierEditToggle", class: "secondary-button compact", type: "button", text: "편집", onclick: () => setEditMode(!editMode) }),
+        el("button", { class: "primary-button compact", type: "button", text: "+ 게임", onclick: () => {
+            if (editMode) setEditMode(false);
+            openGame();
+        } })
+    ] }, [
+        el("p", { id: "tierHint", class: "page-note", hidden: "", text: "수정하거나 삭제할 게임을 눌러 주세요." }),
         el("div", { id: "tierBoard", class: "tier-board" })
-    );
-
-    wrapper.appendChild(panel);
-    root.appendChild(wrapper);
+    ]));
 
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);

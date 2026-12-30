@@ -2,7 +2,9 @@
 // (avatar upload, nickname, mbti, bio). Owns Google sign-in and the current
 // session; other tabs import getCurrentSession / signInWithGoogle from here.
 import { SESSION_KEY, supabase } from "/supabaseClient.js";
+import { page } from "/features/page.js";
 import { el } from "/lib/dom.js";
+import { toast } from "/lib/sheet.js";
 import { turnOff } from "/lib/push.js";
 import { clearSnapshot } from "/lib/snapshot.js";
 
@@ -100,6 +102,7 @@ function renderAuthArea() {
     const area = authArea();
     if (!area) return;
     area.replaceChildren();
+    document.body.classList.toggle("signed-in", Boolean(currentSession)); // style.css: phones
 
     if (!currentSession) {
         area.appendChild(el("button", {
@@ -205,15 +208,19 @@ export function getCurrentSession() {
 }
 
 function profileStatus(message, type = "") {
-    const status = document.getElementById("profileStatus");
-    if (!status) return;
-    status.className = `profile-status ${type}`;
-    status.textContent = message;
+    toast(message, { danger: type === "danger" });
 }
 
-function avatarExtension(file) {
-    const fallback = file.type === "image/png" ? "png" : "jpg";
-    return file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || fallback;
+// A square of 512px: photos from a phone are far larger than any place here shows
+// them, and drawing one also takes its HDR brightness away.
+async function squareOf(file) {
+    const image = await createImageBitmap(file);
+    const side = Math.min(image.width, image.height);
+    const size = Math.min(side, 512);
+    const canvas = el("canvas", { width: String(size), height: String(size) });
+    canvas.getContext("2d").drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, size, size);
+    const type = file.type === "image/png" ? "image/png" : "image/jpeg"; // png: may be see-through
+    return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no picture"))), type, 0.9));
 }
 
 async function updateProfileAvatar(avatarUrl) {
@@ -279,16 +286,19 @@ async function uploadAvatar(file) {
         profileStatus("이미지 파일만 올릴 수 있어요.", "danger");
         return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-        profileStatus("2MB 이하 이미지로 올려 주세요.", "danger");
+    let picture;
+    try {
+        picture = await squareOf(file);
+    } catch {
+        profileStatus("이 이미지는 열 수 없어요. 다른 사진을 골라 주세요.", "danger");
         return;
     }
 
-    profileStatus("업로드 중...");
-    const path = `${user.id}/avatar-${Date.now()}.${avatarExtension(file)}`;
+    profileStatus("올리는 중…");
+    const path = `${user.id}/avatar-${Date.now()}.${picture.type === "image/png" ? "png" : "jpg"}`;
     const { error } = await supabase.storage
         .from("avatars")
-        .upload(path, file, {
+        .upload(path, picture, {
             cacheControl: "3600",
             upsert: true
         });
@@ -317,7 +327,7 @@ function renderProfile() {
 
     const avatar = userAvatar(user);
     const fileInput = el("input", {
-        class: "form-control",
+        hidden: "",
         type: "file",
         accept: "image/png,image/jpeg,image/webp,image/gif"
     });
@@ -334,8 +344,7 @@ function renderProfile() {
 
     fileInput.addEventListener("change", () => {
         const file = fileInput.files?.[0];
-        if (!file) return;
-        preview.src = URL.createObjectURL(file);
+        if (file) uploadAvatar(file);
     });
 
     const nicknameInput = el("input", {
@@ -358,68 +367,49 @@ function renderProfile() {
         text: currentProfile?.bio || ""
     });
 
-    const wrapper = el("section", { class: "page-shell profile-shell" });
-    const panel = el("div", { class: "app-panel profile-panel" });
-
-    panel.append(
-        el("div", { class: "section-header" }, [
+    root.append(page("프로필", {
+        className: "profile-page",
+        back: () => closeProfile(),
+        actions: [el("button", { class: "secondary-button compact profile-close", type: "button", text: "닫기", onclick: () => closeProfile() })]
+    }, [
+        el("div", { class: "profile-photo" }, [
+            preview,
             el("div", {}, [
-                el("h1", { class: "section-title", text: "프로필" }),
-                el("div", { class: "muted-text", text: userName(user) })
-            ]),
-            el("button", {
-                class: "secondary-button compact",
-                type: "button",
-                text: "닫기",
-                onclick: () => closeProfile()
-            })
-        ]),
-        el("div", { class: "profile-content" }, [
-            el("div", { class: "profile-preview" }, [preview]),
-            el("div", { class: "profile-controls" }, [
-                fileInput,
+                el("strong", { text: userName(user) }),
                 el("div", { class: "profile-actions" }, [
-                    el("button", {
-                        class: "primary-button",
+                    fileInput,
+                    el("button", { class: "secondary-button compact", type: "button", text: "사진 바꾸기", onclick: () => fileInput.click() }),
+                    avatar === googleAvatar(user) ? null : el("button", {
+                        class: "text-action",
                         type: "button",
-                        text: "업로드",
-                        onclick: () => uploadAvatar(fileInput.files?.[0])
-                    }),
-                    el("button", {
-                        class: "secondary-button",
-                        type: "button",
-                        text: "Google 사진으로 되돌리기",
+                        text: "구글 사진으로",
                         onclick: async () => {
                             try {
                                 await updateProfileAvatar(googleAvatar(user));
                                 renderProfile();
-                                profileStatus("Google 프로필 사진으로 되돌렸어요.", "success");
+                                profileStatus("구글 프로필 사진으로 되돌렸어요");
                             } catch (error) {
                                 profileStatus(error.message, "danger");
                             }
                         }
                     })
-                ]),
-                el("div", { class: "profile-detail-fields" }, [
-                    el("label", { class: "pf-field" }, [el("span", { text: "별명" }), nicknameInput]),
-                    el("label", { class: "pf-field" }, [el("span", { text: "MBTI" }), mbtiInput]),
-                    el("label", { class: "pf-field" }, [el("span", { text: "소개" }), bioInput]),
-                    el("button", {
-                        class: "secondary-button",
-                        type: "button",
-                        text: "프로필 정보 저장",
-                        onclick: () => saveProfileDetails({
-                            nickname: nicknameInput.value,
-                            mbti: mbtiInput.value,
-                            bio: bioInput.value
-                        })
-                    })
-                ]),
-                el("div", { id: "profileStatus", class: "profile-status" })
+                ])
             ])
+        ]),
+        el("div", { class: "profile-fields" }, [
+            el("label", { class: "cal-field" }, [el("span", { text: "별명" }), nicknameInput]),
+            el("label", { class: "cal-field" }, [el("span", { text: "MBTI" }), mbtiInput]),
+            el("label", { class: "cal-field" }, [el("span", { text: "소개" }), bioInput]),
+            el("button", {
+                class: "primary-button",
+                type: "button",
+                text: "저장",
+                onclick: () => saveProfileDetails({
+                    nickname: nicknameInput.value,
+                    mbti: mbtiInput.value,
+                    bio: bioInput.value
+                })
+            })
         ])
-    );
-
-    wrapper.appendChild(panel);
-    root.appendChild(wrapper);
+    ]));
 }

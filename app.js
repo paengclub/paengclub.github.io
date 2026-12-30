@@ -4,7 +4,7 @@
 import {itineraries, members} from "/data.js";
 import {cleanupTimer, renderTimer} from "/features/timer.js";
 import {getCurrentSession, initAuth} from "/features/auth.js";
-import {cleanupWeightTracker, renderWeightTracker} from "/features/weight.js";
+import {checkWeightAccess, cleanupWeightTracker, renderWeightTracker, weightAllowed} from "/features/weight.js";
 import {cleanupGameTier, renderGameTier} from "/features/tier.js";
 import {cleanupTimetable, renderTimetable as renderTimetableGrid} from "/features/timetable.js";
 import {cleanupRanks, renderRanks} from "/features/ranks.js";
@@ -78,6 +78,12 @@ function setActiveNavButton() {
     document.body.classList.remove("starting");
 }
 
+// 체중 is for the two who record it: its button only shows for them.
+async function checkWeight() {
+    const changed = await checkWeightAccess();
+    if (changed && [4, 15].includes(current_rendered_page) && !busy()) myRenderFunction();
+}
+
 async function init() {
     // initializes the page
     for (const button of document.querySelectorAll('[data-page]')) {
@@ -99,9 +105,11 @@ async function init() {
     // guest and then re-rendering the whole page once the session resolves.
     settleScreen();
     await initAuth(function() {
+        checkWeight();
         if (current_rendered_page in VIEWS || [4, 6, 8, 9, 10].includes(current_rendered_page)) myRenderFunction();
     }, myRenderFunction);
 
+    checkWeight();
     if (!tabChosen && getCurrentSession()) current_rendered_page = 11;
     myRenderFunction();
     initTheme();
@@ -114,6 +122,7 @@ function myRenderFunction() {
     // what to do in this function
     // 1. delete all rendered elements
     // 2. add all new elements according to PAGE_YOURE_LOOKING_AT
+    if (current_rendered_page == 4 && !weightAllowed()) current_rendered_page = 3;
     if (current_rendered_page != 3) cleanupTimer();
     if (current_rendered_page != 4) cleanupWeightTracker();
     if (current_rendered_page != 6) cleanupGameTier();

@@ -10,8 +10,10 @@
 // "모두 공강인 시간" — finding shared free time is what the overlay is for.
 // Exports renderTimetable, cleanupTimetable.
 import { supabase } from "/supabaseClient.js";
-import { getCurrentSession, signInWithGoogle } from "/features/auth.js";
+import { getCurrentSession } from "/features/auth.js";
+import { chips, face, loginHint, page, redraw } from "/features/page.js";
 import { el } from "/lib/dom.js";
+import { closeButton, confirmSheet, openSheet, sheetHead, toast } from "/lib/sheet.js";
 
 const DAY_LABELS = ["월", "화", "수", "목", "금", "토", "일"];
 const HOUR_ROW_PX = 52;
@@ -26,8 +28,7 @@ const COLOR_PALETTE = [
 let people = [];
 let courses = [];
 let viewerId = null;
-let panelMode = null; // null | "view" | "edit" | "add"
-let selectedCourse = null;
+let panel = null; // the open sheet: a course, or the form for one
 let chosenColor = COLOR_PALETTE[0];
 let selectedDays = new Set();
 
@@ -60,10 +61,6 @@ function formatMinutes(minute) {
 
 function displayName(person) {
     return person.nickname || person.display_name || "Paengclub member";
-}
-
-function initials(name) {
-    return (name || "?").trim().slice(0, 1).toUpperCase();
 }
 
 async function loadAll() {
@@ -110,33 +107,39 @@ function hourRange(viewerCourses) {
     return { startHour, endHour: Math.max(endHour, startHour + 1) };
 }
 
-// --- panel (add / edit / read-only detail) ---
+// --- sheets: a course, and the form for one ---
 
 function closePanel() {
-    panelMode = null;
-    selectedCourse = null;
-    renderPanel();
+    panel?.close();
+}
+
+function openPanel(label, children) {
+    const own = openSheet({
+        label,
+        className: "sheet-form",
+        onclose: () => {
+            if (panel === own) panel = null;
+        },
+        draw: (body, sheet) => body.replaceChildren(sheetHead(label, { right: closeButton(sheet) }), ...children)
+    });
+    panel = own;
 }
 
 function openAddForm() {
-    panelMode = "add";
-    selectedCourse = null;
     chosenColor = COLOR_PALETTE[coursesFor(viewerId).length % COLOR_PALETTE.length];
     selectedDays = new Set([0]);
-    renderPanel();
+    openPanel("과목 추가", courseForm(null));
 }
 
 function openDetail(course) {
-    selectedCourse = course;
-    panelMode = "view";
-    renderPanel();
+    openPanel(course.name, courseDetail(course));
 }
 
-function switchToEdit() {
-    chosenColor = selectedCourse.color;
-    selectedDays = new Set(selectedCourse.days);
-    panelMode = "edit";
-    renderPanel();
+function openEditForm(course) {
+    closePanel();
+    chosenColor = course.color;
+    selectedDays = new Set(course.days);
+    openPanel("과목 수정", courseForm(course));
 }
 
 async function submitCourse(values, existingId) {
@@ -186,7 +189,7 @@ async function submitCourse(values, existingId) {
 }
 
 async function deleteCourse(id) {
-    if (!window.confirm("이 과목을 삭제할까요?")) return;
+    if (!await confirmSheet("이 과목을 삭제할까요?", "삭제")) return;
     const { error } = await supabase.from("timetable_courses").delete().eq("id", id);
     if (error) {
         setPanelStatus(error.message, "danger");
@@ -198,10 +201,7 @@ async function deleteCourse(id) {
 }
 
 function setPanelStatus(message, type = "") {
-    const status = document.getElementById("ttPanelStatus");
-    if (!status) return;
-    status.className = `weight-compare-item tt-panel-status ${type}`.trim();
-    status.textContent = message;
+    toast(message, { danger: type === "danger" });
 }
 
 function dayToggleRow() {
@@ -211,10 +211,12 @@ function dayToggleRow() {
             type: "button",
             class: `tt-day-toggle${selectedDays.has(index) ? " active" : ""}`,
             text: label,
+            "aria-pressed": String(selectedDays.has(index)),
             onclick: () => {
                 if (selectedDays.has(index)) selectedDays.delete(index);
                 else selectedDays.add(index);
-                btn.classList.toggle("active");
+                btn.classList.toggle("active", selectedDays.has(index));
+                btn.setAttribute("aria-pressed", String(selectedDays.has(index)));
             }
         });
         row.appendChild(btn);
@@ -222,13 +224,13 @@ function dayToggleRow() {
     return row;
 }
 
-function colorSwatchRow(container) {
+function colorSwatchRow() {
     const row = el("div", { class: "tt-swatch-row" });
     COLOR_PALETTE.forEach((color) => {
         const swatch = el("button", {
             type: "button",
             class: `tt-swatch${color === chosenColor ? " active" : ""}`,
-            style: `background:${color}`,
+            style: `--cat:${color}`,
             "aria-label": color,
             onclick: () => {
                 chosenColor = color;
@@ -238,11 +240,10 @@ function colorSwatchRow(container) {
         });
         row.appendChild(swatch);
     });
-    container.appendChild(row);
     return row;
 }
 
-function renderCourseForm(existing) {
+function courseForm(existing) {
     const nameInput = el("input", { class: "form-control", maxlength: "60", placeholder: "과목명", value: existing?.name || "" });
     const professorInput = el("input", { class: "form-control", maxlength: "40", placeholder: "교수님 (선택)", value: existing?.professor || "" });
     const locationInput = el("input", { class: "form-control", maxlength: "40", placeholder: "강의실 (선택)", value: existing?.location || "" });
@@ -250,27 +251,18 @@ function renderCourseForm(existing) {
     const endInput = el("input", { class: "form-control", type: "time", step: String(TIME_STEP_MINUTES * 60), value: existing ? formatMinutes(existing.end_minute) : "10:15" });
     const memoInput = el("input", { class: "form-control", maxlength: "100", placeholder: "메모 (선택)", value: existing?.memo || "" });
 
-    const form = el("div", { class: "tt-form" }, [
-        el("label", { class: "pf-field" }, [el("span", { text: "과목명" }), nameInput]),
-        el("label", { class: "pf-field" }, [el("span", { text: "요일 (복수 선택 가능)" }), dayToggleRow()]),
-        el("div", { class: "tt-form-row" }, [
-            el("label", { class: "pf-field" }, [el("span", { text: "시작" }), startInput]),
-            el("label", { class: "pf-field" }, [el("span", { text: "종료" }), endInput])
-        ]),
-        el("div", { class: "tt-form-row" }, [
-            el("label", { class: "pf-field" }, [el("span", { text: "강의실" }), locationInput]),
-            el("label", { class: "pf-field" }, [el("span", { text: "교수님" }), professorInput])
-        ]),
-        el("label", { class: "pf-field" }, [el("span", { text: "메모" }), memoInput]),
-        el("label", { class: "pf-field" }, [el("span", { text: "색상" })])
-    ]);
-    colorSwatchRow(form);
-
-    const actions = el("div", { class: "profile-actions" }, [
+    const field = (label, node, tag = "label") => el(tag, { class: "cal-field" }, [el("span", { text: label }), node]);
+    return [
+        field("과목명", nameInput),
+        field("요일", dayToggleRow(), "div"),
+        el("div", { class: "cal-field-row" }, [field("시작", startInput), field("종료", endInput)]),
+        el("div", { class: "cal-field-row" }, [field("강의실", locationInput), field("교수님", professorInput)]),
+        field("메모", memoInput),
+        field("색상", colorSwatchRow(), "div"),
         el("button", {
             class: "primary-button",
             type: "button",
-            text: existing ? "수정 저장" : "추가",
+            text: existing ? "저장" : "추가",
             onclick: () => submitCourse({
                 name: nameInput.value,
                 professor: professorInput.value,
@@ -280,67 +272,30 @@ function renderCourseForm(existing) {
                 memo: memoInput.value
             }, existing?.id || null)
         }),
-        existing ? el("button", {
-            class: "text-action danger",
-            type: "button",
-            text: "삭제",
-            onclick: () => deleteCourse(existing.id)
-        }) : null,
-        el("button", { class: "secondary-button", type: "button", text: "취소", onclick: closePanel })
-    ]);
-
-    form.appendChild(actions);
-    return form;
+        existing ? el("button", { class: "text-action danger", type: "button", text: "이 과목 삭제", onclick: () => deleteCourse(existing.id) }) : null
+    ].filter(Boolean);
 }
 
-function renderDetailView(course) {
+function courseDetail(course) {
     const owner = people.find((person) => person.id === course.user_id);
     const isOwn = getCurrentSession()?.user?.id === course.user_id;
-    const lines = el("div", { class: "tt-detail" }, [
-        el("h3", { class: "tt-detail-title" }, [
-            el("span", { class: "tt-swatch tt-swatch-static", style: `background:${course.color}` }),
-            course.name
-        ]),
-        el("div", { class: "muted-text", text: `${dayLabelsFor(course.days)}요일 · ${formatMinutes(course.start_minute)}–${formatMinutes(course.end_minute)}` }),
-        course.location ? el("div", { class: "muted-text", text: `📍 ${course.location}` }) : null,
-        course.professor ? el("div", { class: "muted-text", text: `👤 ${course.professor}` }) : null,
-        course.memo ? el("div", { class: "muted-text", text: course.memo }) : null,
-        owner ? el("div", { class: "muted-text", text: `${displayName(owner)}의 과목` }) : null
-    ]);
-
-    const actions = el("div", { class: "profile-actions" }, [
-        isOwn ? el("button", { class: "secondary-button compact", type: "button", text: "수정", onclick: switchToEdit }) : null,
-        el("button", { class: "text-action", type: "button", text: "닫기", onclick: closePanel })
-    ]);
-
-    return el("div", {}, [lines, actions]);
-}
-
-function renderPanel() {
-    const target = document.getElementById("ttPanel");
-    if (!target) return;
-    target.hidden = panelMode === null;
-    if (panelMode === null) {
-        target.replaceChildren();
-        return;
-    }
-
-    const body = panelMode === "view" ? renderDetailView(selectedCourse) : renderCourseForm(panelMode === "edit" ? selectedCourse : null);
-    target.replaceChildren(
-        el("div", { class: "tt-panel-inner" }, [
-            body,
-            el("div", { id: "ttPanelStatus", class: "tt-panel-status" })
-        ])
-    );
+    const rows = [
+        ["시간", `${dayLabelsFor(course.days)} ${formatMinutes(course.start_minute)}–${formatMinutes(course.end_minute)}`],
+        ["강의실", course.location], ["교수님", course.professor], ["메모", course.memo], ["누구", owner && !isOwn ? displayName(owner) : ""]
+    ].filter(([, value]) => value);
+    return [
+        el("dl", { class: "tt-detail" }, rows.flatMap(([label, value]) => [el("dt", { text: label }), el("dd", { text: value })])),
+        isOwn ? el("button", { class: "secondary-button", type: "button", text: "수정", onclick: () => openEditForm(course) }) : null
+    ].filter(Boolean);
 }
 
 // --- grid ---
 
 // Header row, hour labels and one empty column per day, shared by the single
 // and overlay views.
-function gridScaffold(days, startHour, endHour) {
+function gridScaffold(days, startHour, endHour, lanes = 1) {
     const hourCount = endHour - startHour;
-    const gridStyle = `grid-template-columns: 44px repeat(${days.length}, minmax(0, 1fr)); grid-template-rows: 30px repeat(${hourCount}, ${HOUR_ROW_PX}px);`;
+    const gridStyle = `min-width: ${lanes > 1 ? 40 + days.length * lanes * 34 : 0}px; grid-template-columns: 40px repeat(${days.length}, minmax(0, 1fr)); grid-template-rows: 30px repeat(${hourCount}, ${HOUR_ROW_PX}px);`;
 
     const grid = el("div", { class: "tt-grid", style: gridStyle });
     grid.appendChild(el("div", { class: "tt-corner", style: "grid-column:1;grid-row:1" }));
@@ -358,7 +313,7 @@ function gridScaffold(days, startHour, endHour) {
         style: `grid-column:1;grid-row:2 / span ${hourCount}`
     });
     for (let hour = startHour; hour < endHour; hour += 1) {
-        timeCol.appendChild(el("div", { class: "tt-time-label", style: `height:${HOUR_ROW_PX}px`, text: `${String(hour).padStart(2, "0")}:00` }));
+        timeCol.appendChild(el("div", { class: "tt-time-label", style: `height:${HOUR_ROW_PX}px`, text: String(hour) }));
     }
     grid.appendChild(timeCol);
 
@@ -395,7 +350,7 @@ function renderGrid(viewerCourses) {
                 dayCols[index].appendChild(el("button", {
                     type: "button",
                     class: "tt-block",
-                    style: `top:${top}%;height:${height}%;background:${course.color}`,
+                    style: `top:${top}%;height:${height}%;--cat:${course.color}`,
                     onclick: () => openDetail(course)
                 }, [
                     el("strong", { text: course.name }),
@@ -449,7 +404,7 @@ function renderOverlayGrid(selected) {
     const all = selected.flatMap((person) => coursesFor(person.id));
     const days = activeDays(all);
     const { startHour, endHour } = hourRange(all);
-    const { grid, dayCols, rangeStart, rangeEnd, place } = gridScaffold(days, startHour, endHour);
+    const { grid, dayCols, rangeStart, rangeEnd, place } = gridScaffold(days, startHour, endHour, selected.length);
     const ids = selected.map((person) => person.id);
     const lanes = selected.length;
 
@@ -469,7 +424,7 @@ function renderOverlayGrid(selected) {
                 column.appendChild(el("button", {
                     type: "button",
                     class: "tt-block tt-lane-block",
-                    style: `top:${top}%;height:${height}%;left:calc(${(lane * 100) / lanes}% + 1px);width:calc(${100 / lanes}% - 2px);right:auto;background:${personColor(person.id)}`,
+                    style: `top:${top}%;height:${height}%;left:calc(${(lane * 100) / lanes}% + 1px);width:calc(${100 / lanes}% - 2px);right:auto;--cat:${personColor(person.id)}`,
                     title: `${displayName(person)} · ${course.name} ${formatMinutes(course.start_minute)}–${formatMinutes(course.end_minute)}`,
                     onclick: () => openDetail(course)
                 }, [el("strong", { text: course.name })]));
@@ -514,57 +469,45 @@ function setOverlay(on) {
         for (const person of people) if (coursesFor(person.id).length > 0) overlayIds.add(person.id);
         if (viewerId) overlayIds.add(viewerId);
     }
-    closePanel();
     renderBody();
 }
 
 function renderCourseList(viewerCourses) {
     if (viewerCourses.length === 0) {
-        return el("div", { class: "empty-line", text: "등록된 과목이 없어요." });
+        return el("div", { class: "empty-line", text: "등록된 과목이 없어요" });
     }
     const sorted = [...viewerCourses].sort((a, b) => Math.min(...a.days) - Math.min(...b.days) || a.start_minute - b.start_minute);
-    return el("div", { class: "tt-course-list" }, sorted.map((course) => el("div", { class: "tt-course-item" }, [
-        el("span", { class: "tt-swatch tt-swatch-static", style: `background:${course.color}` }),
+    return el("div", { class: "tt-course-list" }, sorted.map((course) => el("button", { type: "button", class: "tt-course-item", onclick: () => openDetail(course) }, [
+        el("span", { class: "tt-dot", style: `--cat:${course.color}` }),
         el("span", { class: "tt-course-item-name", text: course.name }),
         el("span", { class: "muted-text", text: `${dayLabelsFor(course.days)} ${formatMinutes(course.start_minute)}–${formatMinutes(course.end_minute)}${course.location ? " · " + course.location : ""}` })
     ])));
 }
 
 function renderPeopleRow() {
-    const row = el("div", { class: "tt-people" });
-    for (const person of people) {
-        const picked = overlayMode ? overlayIds.has(person.id) : person.id === viewerId;
-        row.appendChild(el("button", {
-            type: "button",
-            class: `tt-person-chip${picked ? " active" : ""}${overlayMode ? " is-overlay" : ""}`,
-            style: overlayMode ? `--person:${personColor(person.id)}` : null,
-            "aria-pressed": overlayMode ? String(picked) : null,
-            onclick: () => {
-                if (overlayMode) {
-                    if (overlayIds.has(person.id)) overlayIds.delete(person.id);
-                    else overlayIds.add(person.id);
-                } else {
-                    viewerId = person.id;
-                }
-                closePanel();
-                renderBody();
-            }
-        }, [
-            person.avatar_url
-                ? el("img", { class: "avatar small", referrerpolicy: "no-referrer", src: person.avatar_url, alt: "" })
-                : el("span", { class: "avatar small avatar-fallback", text: initials(displayName(person)) }),
-            el("span", { text: displayName(person) }),
-            overlayMode ? el("span", { class: "tt-chip-dot", "aria-hidden": "true" }) : null
-        ]));
-    }
-    return row;
+    return chips(overlayMode ? "겹쳐볼 사람" : "누구의 시간표", people.map((person) => ({
+        key: person.id, label: displayName(person), avatar: face(person.avatar_url, displayName(person)),
+        active: overlayMode ? overlayIds.has(person.id) : person.id === viewerId,
+        color: overlayMode ? personColor(person.id) : null,
+        run: () => {
+            if (!overlayMode) viewerId = person.id;
+            else if (!overlayIds.delete(person.id)) overlayIds.add(person.id);
+            renderBody();
+        }
+    })));
 }
 
 function renderBody() {
+    const root = document.querySelector(".tt-page");
+    if (root) redraw(root, drawBody);
+}
+
+function drawBody() {
     const peopleWrap = document.getElementById("ttPeopleWrap");
     const gridWrap = document.getElementById("ttGridWrap");
     const listWrap = document.getElementById("ttListWrap");
-    const toolbar = document.getElementById("ttToolbar");
+    const actions = document.getElementById("ttActions");
+    const note = document.getElementById("ttNote");
     if (!peopleWrap || !gridWrap) return;
 
     for (const id of overlayIds) if (!people.some((person) => person.id === id)) overlayIds.delete(id);
@@ -572,13 +515,12 @@ function renderBody() {
 
     if (overlayMode) {
         const selected = overlayPeople();
-        toolbar.replaceChildren(
-            el("div", { class: "muted-text", text: selected.length ? `${selected.length}명 겹쳐보기 · 이름을 눌러 추가하거나 빼세요` : "겹쳐볼 사람을 선택해 주세요" }),
-            el("button", { class: "secondary-button compact active", type: "button", text: "겹쳐보기 끄기", onclick: () => setOverlay(false) })
-        );
+        note.hidden = false;
+        note.textContent = selected.length ? "이름을 눌러 더하거나 빼세요." : "겹쳐볼 사람을 눌러 주세요.";
+        actions.replaceChildren(el("button", { class: "secondary-button compact active", type: "button", "data-focus": "overlay", text: "겹쳐보기 끄기", onclick: () => setOverlay(false) }));
         gridWrap.replaceChildren(selected.length
             ? renderOverlayGrid(selected)
-            : el("div", { class: "empty-line", text: "위에서 사람을 선택하면 시간표가 겹쳐 보여요." }));
+            : el("div", { class: "empty-line", text: "고른 사람들의 시간표가 여기에 겹쳐 보여요" }));
         listWrap.replaceChildren(...[renderFreeSummary(selected)].filter(Boolean));
         return;
     }
@@ -587,46 +529,36 @@ function renderBody() {
     const viewerCourses = viewerId ? coursesFor(viewerId) : [];
     const isOwnViewer = viewerId && getCurrentSession()?.user?.id === viewerId;
 
-    toolbar.replaceChildren(
-        ...[
-            el("div", { class: "muted-text", text: viewer ? `${displayName(viewer)}의 시간표` : "사람을 선택하세요" }),
-            isOwnViewer ? el("button", { class: "secondary-button compact", type: "button", text: "+ 과목 추가", onclick: openAddForm }) : null,
-            people.length > 1 ? el("button", { class: "secondary-button compact", type: "button", text: "겹쳐보기", onclick: () => setOverlay(true) }) : null
-        ].filter(Boolean)
-    );
+    note.hidden = true;
+    actions.replaceChildren(...[
+        people.length > 1 ? el("button", { class: "secondary-button compact", type: "button", "data-focus": "overlay", text: "겹쳐보기", onclick: () => setOverlay(true) }) : null,
+        isOwnViewer ? el("button", { class: "primary-button compact", type: "button", text: "+ 과목", onclick: openAddForm }) : null
+    ].filter(Boolean));
 
     if (!viewer) {
-        gridWrap.replaceChildren(el("div", { class: "empty-line", text: "표시할 사람이 없어요." }));
+        gridWrap.replaceChildren(el("div", { class: "empty-line", text: "표시할 사람이 없어요" }));
         listWrap.replaceChildren();
         return;
     }
 
     gridWrap.replaceChildren(renderGrid(viewerCourses));
-    listWrap.replaceChildren(renderCourseList(viewerCourses));
+    listWrap.replaceChildren(...[
+        renderCourseList(viewerCourses),
+        getCurrentSession() ? null : loginHint("로그인하면 내 시간표를 만들 수 있어요.")
+    ].filter(Boolean));
 }
 
 function renderShell() {
-    const root = document.getElementById("screen");
-    root.replaceChildren();
-    const wrapper = el("section", { class: "page-shell tt-shell" });
-    const panel = el("div", { class: "app-panel tt-page-panel" });
-
-    panel.append(
-        el("div", { class: "section-header" }, [el("div", {}, [el("h1", { class: "section-title", text: "시간표" })])]),
+    document.getElementById("screen").replaceChildren(page("시간표", { className: "tt-page", actions: [el("div", { id: "ttActions", class: "page-actions" })] }, [
         el("div", { id: "ttPeopleWrap" }),
-        el("div", { id: "ttToolbar", class: "tt-toolbar" }),
+        el("p", { id: "ttNote", class: "page-note", hidden: "" }),
         el("div", { id: "ttGridWrap", class: "tt-grid-wrap" }),
-        el("div", { id: "ttPanel", class: "tt-panel", hidden: "" }),
         el("div", { id: "ttListWrap" })
-    );
-
-    wrapper.appendChild(panel);
-    root.appendChild(wrapper);
+    ]));
 }
 
 export function cleanupTimetable() {
-    panelMode = null;
-    selectedCourse = null;
+    closePanel();
 }
 
 function resolveViewer() {
@@ -651,16 +583,8 @@ export async function renderTimetable() {
 
     try {
         await loadAll();
-        const session = getCurrentSession();
         resolveViewer();
         renderBody();
-
-        if (!session) {
-            document.getElementById("ttListWrap")?.appendChild(el("div", { class: "pdir-login-hint" }, [
-                el("span", { text: "로그인하면 내 시간표를 만들 수 있어요." }),
-                el("button", { class: "secondary-button compact", type: "button", text: "Google 로그인", onclick: signInWithGoogle })
-            ]));
-        }
     } catch (error) {
         // if a cached schedule is already on screen, leave it rather than
         // replacing it with an error

@@ -1,10 +1,16 @@
-// features/weight.js — 체중, a weight-over-time line chart (canvas) for each
-// tracked person. Data comes from Supabase (weight_people + weight_records).
+// features/weight.js — 체중, a dashboard of what each person weighed: where they stand
+// (cards), how it went (a canvas chart) and every record by day and person (a month,
+// like the calendar's). Data: weight_people + weight_records; lib/weights.js does the
+// sums.
 //
-// Three fixed granularities (년/주/일), no zoom: each view buckets the same
-// full history by month, week or day and plots one dot per bucket,
-// whose value is the plain mean of the records inside it. Nothing is smoothed,
-// interpolated or projected — every plotted value is measured data.
+// Private: only the people in verified_users see the tab, and only they get rows from
+// the database, which is what decides. checkWeightAccess() asks it and shows or hides
+// the tab's button; the answer is kept for the next start.
+//
+// The chart has three fixed granularities (년/주/일), no zoom: each buckets the same
+// full history by month, week or day and plots one dot per bucket, whose value is the
+// plain mean of the records inside it. Nothing is smoothed, interpolated or projected
+// — every plotted value is measured data.
 //
 // The x axis is real time: a bucket sits at the mean date of its records, so
 // the gap between two dots is proportional to the time between them, and the
@@ -13,24 +19,22 @@
 // viewport — it grows as wide as the history needs and pans by dragging,
 // opening on the most recent bucket. The y axis is a separate pinned canvas so
 // it stays readable while the plot moves under it.
-// No legend: people are told apart by line colour, and a dot's tooltip names
-// them.
-//
-// Verified users (table verified_users) get a 기록 button. The database decides
-// who may write; the button only follows it.
-// Exports renderWeightTracker, cleanupWeightTracker.
+// Exports renderWeightTracker, cleanupWeightTracker, weightAllowed, checkWeightAccess.
 import { supabase } from "/supabaseClient.js";
-import { getCurrentSession } from "/features/auth.js";
-import { dayLabel, toDateString, toDay, today } from "/lib/calendar-core.js";
+import { getCurrentSession, sessionReady } from "/features/auth.js";
+import { icon } from "/features/calendar-forms.js";
+import { page, redraw } from "/features/page.js";
+import { WEEKDAYS, dayLabel, partsOf, toDateString, toDay, today, weeksOf } from "/lib/calendar-core.js";
 import { el } from "/lib/dom.js";
 import { cssVar, num } from "/lib/format.js";
-import { closeButton, openSheet, segmented, sheetHead, toast } from "/lib/sheet.js";
+import { closeButton, openMenu, openSheet, segmented, sheetHead, toast } from "/lib/sheet.js";
+import { changes, monthKey, monthMean, monthParts, monthTitle, monthsWith, signed, summary } from "/lib/weights.js";
 
 const padding = {
     top: 22,
-    right: 22,
-    bottom: 44,
-    left: 56
+    right: 20,
+    bottom: 30,
+    left: 40
 };
 
 // 년 plots one dot per month: a month's average is the useful yearly grain,
@@ -69,7 +73,10 @@ let emptyState = null;
 let activeView = DEFAULT_VIEW;
 let plottedPoints = [];
 let weightData = [];
-let verified = false; // may this user add records?
+let ownerId = null; // the user weightData was loaded for
+const EVERYONE = "all";
+let shownId = EVERYONE; // whose numbers: a person's id, or everyone's
+let shownMonth = null; // "2026-12" in the list of records, null = the latest
 let resizeHandler = null;
 let drag = null;
 let dragMoved = false;
@@ -135,6 +142,7 @@ function bucketRecords(records, view) {
         const bucket = buckets.get(meta.key);
         bucket.weights.push(record.weight);
         bucket.times.push(date.getTime());
+        bucket.lastDate = record.date;
     }
 
     for (const bucket of buckets.values()) {
@@ -146,8 +154,13 @@ function bucketRecords(records, view) {
     return buckets;
 }
 
+function shownPeople() {
+    const one = weightData.filter((person) => person.id === shownId);
+    return one.length ? one : weightData;
+}
+
 function buildChartModel() {
-    const series = weightData
+    const series = shownPeople()
         .map((person) => ({
             ...person,
             points: [...bucketRecords(person.records, activeView).values()].sort((a, b) => a.time - b.time)
@@ -185,7 +198,7 @@ function niceStep(rawStep) {
 // The timeline runs from the first recorded day to the last — not from bucket
 // to bucket — so the right edge is the most recent record, whatever the view.
 function getTimeBounds() {
-    const times = weightData.flatMap((person) => person.records.map((record) => parseDate(record.date).getTime()));
+    const times = shownPeople().flatMap((person) => person.records.map((record) => parseDate(record.date).getTime()));
     return {
         minTime: Math.min(...times),
         maxTime: Math.max(...times)
@@ -348,23 +361,23 @@ function axisTicks(bounds, minGapPx) {
 // put while the plot scrolls beneath them.
 function drawAxis(rect, bounds, scales) {
     axisCtx.clearRect(0, 0, padding.left, rect.height);
-    axisCtx.font = "12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    axisCtx.font = "12px Pretendard Variable, Pretendard, -apple-system, BlinkMacSystemFont, sans-serif";
     axisCtx.textBaseline = "middle";
     axisCtx.textAlign = "right";
-    axisCtx.fillStyle = cssVar("--app-muted");
+    axisCtx.fillStyle = cssVar("--app-muted", canvas);
 
     for (const weight of bounds.yTicks) {
-        axisCtx.fillText(kg(weight), padding.left - 10, scales.y(weight));
+        axisCtx.fillText(weight.toFixed(1), padding.left - 10, scales.y(weight));
     }
 }
 
 function drawGrid(rect, bounds, scales) {
     ctx.lineWidth = 1;
-    ctx.font = "12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.font = "12px Pretendard Variable, Pretendard, -apple-system, BlinkMacSystemFont, sans-serif";
 
     for (const weight of bounds.yTicks) {
         const y = scales.y(weight);
-        ctx.strokeStyle = cssVar("--app-line");
+        ctx.strokeStyle = cssVar("--app-line", canvas);
         ctx.beginPath();
         ctx.moveTo(padding.left, y);
         ctx.lineTo(rect.width - padding.right, y);
@@ -376,14 +389,14 @@ function drawGrid(rect, bounds, scales) {
     for (const tick of axisTicks(bounds, 84)) {
         const x = scales.x(tick.time);
 
-        ctx.strokeStyle = cssVar("--app-line");
+        ctx.strokeStyle = cssVar("--app-line", canvas);
         ctx.beginPath();
         ctx.moveTo(x, padding.top);
         ctx.lineTo(x, rect.height - padding.bottom);
         ctx.stroke();
 
-        ctx.fillStyle = cssVar("--app-muted");
-        ctx.fillText(tick.label, x, rect.height - padding.bottom + 15);
+        ctx.fillStyle = cssVar("--app-muted", canvas);
+        ctx.fillText(tick.label, x, rect.height - padding.bottom + 12);
     }
 }
 
@@ -422,7 +435,7 @@ function drawSeries(series, scales, rect) {
 
         points.forEach((point) => {
             plottedPoints.push(point);
-            ctx.fillStyle = cssVar("--app-surface-strong");
+            ctx.fillStyle = cssVar("--app-surface-strong", canvas);
             ctx.strokeStyle = person.color;
             ctx.lineWidth = 2;
             ctx.beginPath();
@@ -446,8 +459,6 @@ function renderChart({ keepScroll = false } = {}) {
 
     emptyState.hidden = hasData;
     tooltip.hidden = true;
-    syncControls();
-    document.getElementById("weightAdd").hidden = !verified || weightData.length === 0;
 
     if (!hasData) {
         ctx.clearRect(0, 0, rect.viewWidth, rect.height);
@@ -557,19 +568,168 @@ function showTooltip(point) {
     tooltip.style.top = `${point.y}px`;
 }
 
-function selectView(view) {
-    activeView = view;
-    renderChart();
+// --- cards, controls, records ------------------------------------------------
+
+function part(name) {
+    return document.getElementById(`weight${name}`);
 }
 
-function syncControls() {
-    document.querySelectorAll("[data-view]").forEach((button) => {
-        button.setAttribute("aria-pressed", String(button.dataset.view === activeView));
+function changeText(value, goal) {
+    // towards what this person wants, or away from it
+    const good = goal === "gain" ? value > 0 : goal === "loss" ? value < 0 : false;
+    return el("strong", { class: value === 0 || goal === "maintain" ? "" : good ? "good" : "bad", text: signed(value) });
+}
+
+function drawCards() {
+    const now = today();
+    part("Cards").replaceChildren(...weightData.map((person) => {
+        const sum = summary(person.records, now);
+        const head = el("header", {}, [el("i", { class: "cal-dot" }), el("strong", { text: person.name })]);
+        const attributes = { class: `wt-card${shownPeople().includes(person) ? "" : " away"}`, style: `--cat:${person.color}` };
+        if (!sum) return el("article", attributes, [head, el("p", { class: "muted-text", text: "아직 기록이 없어요" })]);
+        const day = toDay(sum.latest.date);
+        const shortDay = (record) => record.date.slice(2).split("-").map(Number).join(". ");
+        const fact = (label, value, note = "") => el("div", {}, [
+            el("small", { text: label }), typeof value === "string" ? el("strong", { text: value }) : value, note ? el("span", { text: note }) : null
+        ]);
+        head.append(el("small", { text: ["오늘", "어제"][now - day] || (now - day < 14 ? `${now - day}일 전` : dayLabel(day, partsOf(day).year !== partsOf(now).year)) }));
+        return el("article", attributes, [
+            el("div", { class: "wt-now" }, [head, el("p", {}, [el("b", { text: sum.latest.weight.toFixed(1) }), "kg"])]),
+            el("div", { class: "wt-facts" }, [
+                fact("7일 평균", sum.week === null ? "–" : sum.week.toFixed(1)),
+                fact("지난주보다", sum.sinceWeek === null ? "–" : changeText(sum.sinceWeek, person.goal)),
+                fact("4주 전보다", sum.sinceMonth === null ? "–" : changeText(sum.sinceMonth, person.goal)),
+                fact("최저", sum.low.weight.toFixed(1), shortDay(sum.low)),
+                fact("최고", sum.high.weight.toFixed(1), shortDay(sum.high))
+            ])
+        ]);
+    }));
+}
+
+function drawControls() {
+    part("Controls").replaceChildren(...[
+        weightData.length > 1 ? segmented([[EVERYONE, "모두"], ...weightData.map((person) => [person.id, person.name])], shownPeople().length > 1 ? EVERYONE : shownId, (id) => {
+            shownId = id;
+            drawPage();
+            renderChart();
+        }, "누구의 기록") : null,
+        segmented(VIEWS.map((view) => [view.key, view.label]), activeView, (view) => {
+            activeView = view;
+            redraw(part("Controls"), drawControls);
+            renderChart();
+        }, "그래프 단위")
+    ].filter(Boolean));
+}
+
+function showMonth(key) {
+    if (key === (shownMonth || monthsWith(weightData).pop())) return;
+    const from = key > (shownMonth || "9") ? "from-right" : "from-left";
+    shownMonth = key;
+    redraw(part("Records"), drawRecords);
+    part("Records").querySelector(".wt-month")?.classList.add(from);
+}
+
+// Every record of a month: one box a day, in it a chip per person.
+function drawRecords() {
+    const root = part("Records");
+    const months = monthsWith(weightData);
+    const now = today();
+    if (!months.length) {
+        root.replaceChildren();
+        return;
+    }
+    const key = months.includes(shownMonth) ? shownMonth : months[months.length - 1];
+    const at = months.indexOf(key);
+    const { year, month } = monthParts(key);
+    const people = shownPeople().map((person) => ({ ...person, byDate: new Map(person.records.map((record) => [record.date, record])), changes: changes(person.records) }));
+    const step = (by, label, text) => el("button", {
+        type: "button", "aria-label": label, title: label, "data-focus": label, disabled: months[at + by] ? null : "", text, onclick: () => showMonth(months[at + by])
     });
+    const means = people.map((person) => ({ person, ...monthMean(person.records, key) })).filter((row) => row.mean !== null);
+
+    const box = (day) => {
+        const { month: ownMonth, date, weekday } = partsOf(day);
+        if (ownMonth !== month) return el("div", { class: "wt-day outside" });
+        const iso = toDateString(day);
+        const found = people.map((person) => ({ person, record: person.byDate.get(iso) })).filter((row) => row.record);
+        return el("button", {
+            type: "button", class: `wt-day${weekday === 0 ? " red" : weekday === 6 ? " blue" : ""}${day === now ? " now" : ""}`, "data-focus": `day-${iso}`,
+            disabled: day > now ? "" : null, "aria-label": [dayLabel(day), ...found.map(({ person, record }) => `${person.name} ${kg(record.weight)}`)].join(", "),
+            onclick: () => openRecordForm(iso)
+        }, [
+            el("span", { class: "wt-date", text: String(date) }),
+            ...found.map(({ person, record }) => {
+                const change = person.changes.get(iso);
+                return el("span", { class: "wt-chip", style: `--cat:${person.color}` }, [
+                    el("i", { text: person.name }), el("b", { text: record.weight.toFixed(1) }), change === null ? null : el("small", { text: signed(change) })
+                ]);
+            })
+        ]);
+    };
+
+    root.replaceChildren(
+        el("header", { class: "wt-records-head" }, [
+            el("div", { class: "cal-step" }, [step(-1, "이전 기록 달", "‹"), step(1, "다음 기록 달", "›")]),
+            el("button", {
+                type: "button", class: "cal-title", "aria-haspopup": "dialog", "aria-label": `${monthTitle(key)}, 월 선택`, "data-focus": "month",
+                onclick: (event) => openMenu(event.currentTarget, "기록이 있는 달", [...months].reverse().map((other) => ({
+                    label: monthTitle(other), active: other === key, run: () => showMonth(other),
+                    note: shownPeople().map((person) => monthMean(person.records, other).mean).map((value) => (value === null ? "–" : value.toFixed(1))).join(" · ")
+                })))
+            }, [monthTitle(key), el("span", { "aria-hidden": "true" })]),
+            el("div", { class: "wt-means" }, means.map((row) => el("span", { style: `--cat:${row.person.color}` }, [
+                el("i", { class: "cal-dot" }), "평균 ", el("strong", { text: row.mean.toFixed(1) }), row.change === null ? null : el("small", { text: signed(row.change) })
+            ])))
+        ]),
+        el("div", { class: "wt-weekdays", "aria-hidden": "true" }, WEEKDAYS.map((name, index) => el("span", { class: index === 0 ? "red" : index === 6 ? "blue" : "", text: name }))),
+        el("div", { class: "wt-month" }, weeksOf({ year, month }).flatMap((start) => [0, 1, 2, 3, 4, 5, 6].map((offset) => box(start + offset))))
+    );
+}
+
+// Everything but the chart, which needs its size and is drawn by renderChart().
+function drawPage() {
+    redraw(document.querySelector(".weight-page"), () => {
+        drawCards();
+        drawControls();
+        drawRecords();
+    });
+    document.getElementById("weightAdd").hidden = weightData.length === 0;
+}
+
+// --- who may see this ---------------------------------------------------------
+
+const ACCESS_KEY = "weight-tab"; // the user who may, as far as this device knows
+
+export function weightAllowed() {
+    const id = getCurrentSession()?.user?.id;
+    return Boolean(id) && localStorage.getItem(ACCESS_KEY) === id;
+}
+
+function showTab() {
+    for (const button of document.querySelectorAll('[data-page="4"]')) button.hidden = !weightAllowed();
+}
+
+// Resolves to whether the answer is a new one.
+export async function checkWeightAccess() {
+    const before = weightAllowed();
+    showTab();
+    const id = getCurrentSession()?.user?.id;
+    if (ownerId !== id) weightData = []; // never one user's data for the next
+    if (id && await sessionReady()) {
+        const { data, error } = await supabase.from("verified_users").select("user_id"); // only one's own row is readable
+        if (error || id !== getCurrentSession()?.user?.id) return false;
+        if (data.length) localStorage.setItem(ACCESS_KEY, id);
+        else localStorage.removeItem(ACCESS_KEY);
+    } else if (!id) {
+        localStorage.removeItem(ACCESS_KEY);
+    }
+    showTab();
+    return before !== weightAllowed();
 }
 
 async function loadWeightData() {
-    const [peopleResult, recordsResult, verifiedResult] = await Promise.all([
+    const id = getCurrentSession()?.user?.id;
+    const [peopleResult, recordsResult] = await Promise.all([
         supabase
             .from("weight_people")
             .select("id, name, goal, color, sort_order")
@@ -578,15 +738,11 @@ async function loadWeightData() {
         supabase
             .from("weight_records")
             .select("person_id, record_date, weight, memo, recorded_by")
-            .order("record_date", { ascending: true }),
-        // only your own row is readable, so any row means yes
-        getCurrentSession() ? supabase.from("verified_users").select("user_id") : { data: [] }
+            .order("record_date", { ascending: true })
     ]);
 
     if (peopleResult.error) throw peopleResult.error;
     if (recordsResult.error) throw recordsResult.error;
-
-    verified = Boolean(verifiedResult.data?.length);
 
     const recordsByPerson = new Map();
     for (const record of recordsResult.data || []) {
@@ -595,10 +751,11 @@ async function loadWeightData() {
             date: record.record_date,
             weight: num(record.weight),
             memo: record.memo || "",
-            mine: Boolean(record.recorded_by) && record.recorded_by === getCurrentSession()?.user?.id
+            mine: Boolean(record.recorded_by) && record.recorded_by === id
         });
     }
 
+    ownerId = id;
     weightData = (peopleResult.data || []).map((person) => ({
         id: person.id,
         name: person.name,
@@ -618,8 +775,11 @@ function putRecord(personId, date, weight) {
     if (!person) return;
     person.records = person.records.filter((record) => record.date !== date);
     if (weight !== null) person.records.push({ date, weight, memo: "", mine: true });
+    shownMonth = monthKey(date);
     person.records.sort((a, b) => a.date.localeCompare(b.date));
-    if (canvas) renderChart();
+    if (!canvas) return;
+    drawPage();
+    renderChart({ keepScroll: true });
 }
 
 // before: the weight that was there, or null. weight null deletes.
@@ -635,10 +795,15 @@ async function saveRecord(personId, date, before, weight) {
     putRecord(personId, date, weight);
 }
 
-function openRecordForm() {
-    let person = weightData.find((row) => row.id === localStorage.getItem(PERSON_KEY)) || weightData[0];
+function openRecordForm(day = null) {
     const now = toDateString(today());
-    const date = el("input", { type: "date", class: "form-control", max: now, min: "2000-01-01", value: now, "data-focus": "date", onchange: () => {
+    const find = (id) => weightData.find((row) => row.id === id);
+    let person = find(shownId) || find(localStorage.getItem(PERSON_KEY)) || weightData[0];
+    // a day from the list of records: whoever has none there yet
+    if (day && shownPeople().length > 1 && person.records.some((record) => record.date === day)) {
+        person = weightData.find((row) => !row.records.some((record) => record.date === day)) || person;
+    }
+    const date = el("input", { type: "date", class: "form-control", max: now, min: "2000-01-01", value: day || now, "data-focus": "date", onchange: () => {
         if (!date.value || date.value > now) date.value = now;
         sheet.redraw();
     } });
@@ -720,25 +885,13 @@ function openRecordForm() {
 
 function renderShell() {
     const root = document.getElementById("screen");
-    const wrapper = el("section", { class: "page-shell weight-shell" });
-    const panel = el("div", { class: "app-panel weight-panel" });
-    const controls = el("nav", { class: "weight-controls", "aria-label": "그래프 단위" },
-        VIEWS.map((view) => el("button", {
-            type: "button",
-            "data-view": view.key,
-            text: view.label
-        }))
-    );
-
-    panel.append(
-        el("div", { class: "section-header weight-header" }, [
-            el("div", {}, [el("h1", { class: "section-title", text: "체중" })]),
-            el("div", { class: "weight-actions" }, [
-                controls,
-                el("button", { type: "button", id: "weightAdd", class: "primary-button compact", hidden: "", text: "+ 기록", onclick: openRecordForm })
-            ])
-        ]),
-        el("section", { class: "weight-chart-shell", "aria-label": "체중 추이 그래프" }, [
+    root.append(page("체중", {
+        className: "weight-page",
+        actions: [el("button", { type: "button", id: "weightAdd", class: "primary-button compact", hidden: "", text: "+ 기록", onclick: () => openRecordForm() })]
+    }, [
+        el("div", { id: "weightCards", class: "wt-cards" }),
+        el("section", { class: "wt-trend", "aria-label": "체중 추이" }, [
+            el("div", { id: "weightControls", class: "wt-controls" }),
             el("div", { class: "chart-wrap" }, [
                 el("canvas", { id: "weightAxis", class: "chart-axis", "aria-hidden": "true" }),
                 el("div", { class: "chart-scroll", id: "weightScroll" }, [
@@ -749,19 +902,14 @@ function renderShell() {
                 // outside the scroller: inside it, a tooltip near either edge
                 // gets clipped by the overflow
                 el("div", { class: "tooltip", id: "weightTooltip", hidden: "" }),
-                el("div", { class: "empty", id: "weightEmptyState", hidden: "", text: "표시할 데이터가 없습니다." })
+                el("div", { class: "empty", id: "weightEmptyState", hidden: "", text: "아직 기록이 없어요" })
             ])
-        ])
-    );
-    wrapper.appendChild(panel);
-    root.appendChild(wrapper);
+        ]),
+        el("section", { id: "weightRecords", class: "wt-records", "aria-label": "날짜별 기록" })
+    ]));
 }
 
 function bindControls() {
-    document.querySelectorAll("[data-view]").forEach((button) => {
-        button.addEventListener("click", () => selectView(button.dataset.view));
-    });
-
     canvas.addEventListener("mousemove", (event) => {
         if (drag) return;
         showTooltip(nearestPoint(event));
@@ -773,7 +921,10 @@ function bindControls() {
     canvas.addEventListener("click", (event) => {
         // ignore the click that ends a pan
         if (dragMoved) return;
-        showTooltip(nearestPoint(event));
+        const point = nearestPoint(event);
+        showTooltip(point);
+        // the records below go to that time
+        if (point) showMonth(monthKey(point.lastDate));
     });
 
     // Grab-and-drag panning with a mouse, in place of a scrollbar. Fingers use the
@@ -878,20 +1029,23 @@ export async function renderWeightTracker() {
     // almost certainly not changed.
     const hadData = weightData.length > 0;
     if (hadData) {
+        drawPage();
         renderChart();
     } else {
         emptyState.hidden = false;
-        emptyState.textContent = "불러오는 중...";
+        emptyState.textContent = "불러오는 중…";
     }
 
     try {
         await loadWeightData();
         if (!canvas) return; // left the tab while loading
+        emptyState.textContent = "아직 기록이 없어요";
+        drawPage();
         renderChart({ keepScroll: hadData });
     } catch (error) {
         console.warn(error);
         if (!canvas || hadData) return; // keep showing what we had
         emptyState.hidden = false;
-        emptyState.textContent = "체중 데이터를 불러오지 못했습니다.";
+        emptyState.textContent = "체중 기록을 불러오지 못했어요.";
     }
 }
