@@ -168,7 +168,7 @@ per-user.
 
 | calendar | `calendars`, `calendar_follows`, `calendar_categories`, `calendar_items`, `calendar_item_overrides`, `calendar_tag_settings` | the only non-public tab data. `calendars` row = person turned it on (`visibility`, `is_active`); signed-in users see every active one, guests only 전체 공개 ones. Items, overrides and tag settings are readable by their owner only; everyone else goes through `calendar_feed(owner)`. Writes own only; column privileges stop a follower accepting themselves |
 
-| notifications | `push_devices` | one row per browser or app that turned them on; own rows only. `push_keys()` (service role only) reads the site's key pair from the Vault |
+| notifications | `push_devices`, `push_settings` | one row per browser or app that turned them on; own rows only. `push_settings`: morning/evening per person, no row = both on. Service role only: `push_keys()` (the site's key pair, from the Vault), `push_due()`, `push_done()` |
 
 **Kept-but-unused backends.** These tables have no frontend on this site any
 more, but were deliberately left intact (with their data) rather than dropped:
@@ -346,7 +346,7 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   its bottom is `panelComposer()`; new entries never open a dialog there. A click on a chip shows that day, or opens the entry (`localStorage` `chip-click`); it can be dragged to another day. Keys: T, N, /, ← →, Esc.
 - Choosing the chosen day again moves to the form; phones open the day again. Order is always by hand
   (after ranges and timed entries); there are no other sort modes.
-- Not built: daily reminders (only their groundwork, see 알림), copying a friend's entry, statistics.
+- Not built: a reminder before an entry, copying a friend's entry, statistics.
 
 ## Phones and the installed app
 
@@ -416,10 +416,15 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   loss of the session, because messages carry private entries.
 - Never add a `fetch` handler to `sw.js` in passing: the self-update relies on
   files coming from the server.
-- The function has no build either: change it here, then deploy `index.ts` and
-  `webpush.js` with `verify_jwt` off (it checks the caller itself). It made its key
+- The function has no build either: change it here, then deploy `index.ts`,
+  `webpush.js`, `daily.js` and `lib/calendar-core.js`, under these same paths, with `verify_jwt` off (it checks the caller itself). It made its key
   pair on its first call; a new pair would end every registration, and `PUBLIC_KEY`
   in `lib/push.js` must match it. Moving to another project means taking the pair along.
+- **Daily**: `pg_cron` (`push-morning`, `push-evening`) calls the function at 09:00 and
+  21:00 Seoul time and again five minutes later; `calendar_private.push_sent` keeps the
+  second call from repeating anything. The function decides what is left with the
+  calendar's own `expand()`, so **deploy it again whenever `lib/calendar-core.js`
+  changes how repeats or order work**.
 - For now only one account sees the setting (`TRIAL` in `features/notifications.js`).
 
 ## 시간표 겹쳐보기 (`features/timetable.js`)

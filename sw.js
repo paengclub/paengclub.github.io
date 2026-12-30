@@ -20,8 +20,9 @@ self.addEventListener("notificationclick", (event) => {
     const url = new URL(event.notification.data?.url || "/", self.location.origin);
     if (url.origin !== self.location.origin) return;
     event.waitUntil((async () => {
-        // one that is open comes to the front as it is: something may be half typed
         const [open] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-        return open ? open.focus() : self.clients.openWindow(url.href);
+        if (!open) return self.clients.openWindow(url.href);
+        open.postMessage("open-today"); // app.js goes there unless something is half typed
+        return open.focus();
     })());
 });

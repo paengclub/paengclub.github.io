@@ -9,10 +9,10 @@ import {cleanupGameTier, renderGameTier} from "/features/tier.js";
 import {cleanupTimetable, renderTimetable as renderTimetableGrid} from "/features/timetable.js";
 import {cleanupRanks, renderRanks} from "/features/ranks.js";
 import {cleanupWiki, renderWiki} from "/features/wiki.js";
-import {cleanupCalendar, renderCalendar} from "/features/calendar.js";
+import {cleanupCalendar, openToday, renderCalendar} from "/features/calendar.js";
 import {initInstallGuide} from "/features/install.js";
 import {initTheme} from "/features/theme.js";
-import {initUpdates} from "/features/update.js";
+import {busy, initUpdates} from "/features/update.js";
 import {isPhone, keepUpright, onPhoneChange, settleScreen} from "/lib/device.js";
 
 document.body.onload = init;
@@ -55,6 +55,13 @@ export function openPage(page) {
     tabChosen = true;
     myRenderFunction();
 }
+
+// A notification was pressed while the site is open (sw.js).
+navigator.serviceWorker?.addEventListener("message", ({ data }) => {
+    if (data !== "open-today" || !getCurrentSession() || busy()) return;
+    openPage(11);
+    openToday();
+});
 
 function setActiveNavButton() {
     // on a phone the pages without a button of their own belong to 전체 (15)

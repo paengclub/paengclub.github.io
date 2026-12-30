@@ -4751,6 +4751,18 @@ html.has-sheet {
     transform: translateX(20px);
 }
 
+.notify-times {
+    margin: 4px 0 8px;
+    padding-left: 14px;
+    border-left: 2px solid var(--app-line);
+}
+
+.notify-times small {
+    margin-left: 8px;
+    color: var(--cal-sub);
+    font-size: 13px;
+}
+
 .notify-test {
     width: 100%;
     margin-top: 16px;

@@ -3,7 +3,7 @@
 // compares its own version with the one on the server whenever it is opened or
 // comes back, and loads the new files: at once when nobody is in the middle of
 // something, otherwise on request.
-// Exports initUpdates, openVersion, updateWaiting, onUpdateFound.
+// Exports busy, initUpdates, openVersion, updateWaiting, onUpdateFound.
 import { IOS, IPAD, STANDALONE } from "/lib/device.js";
 import { el } from "/lib/dom.js";
 import { closeButton, openSheet, sheetHead, sheetOpen, toast } from "/lib/sheet.js";
@@ -56,7 +56,7 @@ async function update() {
 }
 
 // typing, or something open that a reload would throw away
-function busy() {
+export function busy() {
     return sheetOpen() || document.activeElement?.matches("input, textarea, select")
         || [...document.querySelectorAll("input[type=text], input[type=search], input:not([type]), textarea")].some((field) => field.value.trim());
 }

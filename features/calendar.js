@@ -272,6 +272,16 @@ function goToday() {
     draw();
 }
 
+// From a notification: my calendar at today, whatever was on screen.
+export function openToday() {
+    if (!isPhone()) {
+        ownerId = myId();
+        together = null;
+        stage = "month";
+    }
+    goToday();
+}
+
 function openPerson(id) {
     if (isPhone()) {
         startVisit(id);
