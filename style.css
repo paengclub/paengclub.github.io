@@ -88,9 +88,12 @@
     touch-action: manipulation;
 }
 
+/* the range limit is inherited: an HDR photo (phones take them) never shines
+   brighter than the page around it */
 html {
     min-height: 100%;
     -webkit-text-size-adjust: 100%;
+    dynamic-range-limit: standard;
 }
 
 body {
