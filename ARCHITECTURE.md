@@ -64,8 +64,11 @@ codebase without reading every file.
   calendar-browse.js  모아보기: cards per tag and category, then their entries
   calendar-side.js  the left column on wide screens: people, categories, lists
   calendar-more.js  전체, the last phone tab: other pages, settings, account
+  notifications.js  알림: turning them on for this device, a test
   update.js      version check, self-update, 버전 정보
   install.js     phone and tablet guide: add to home screen + how to use the calendar
+/supabase/functions/push  the Edge Function that sends notifications (deployed by hand)
+sw.js            shows them while the site is closed; caches nothing
 /tests           `node --test` from the repo root (pure logic only, no dependencies)
 manifest.webmanifest  makes the site installable as an app (icons in /images)
 /migrations      applied SQL, one file per change (record only; run via Supabase)
@@ -164,6 +167,8 @@ per-user.
 | timetable | `timetable_courses` | public read (schedules are meant to be shared); insert/update/delete **own only** (`user_id = auth.uid()`); `days` is a `smallint[]` (multi-day courses), `start_minute`/`end_minute` step in 5s |
 
 | calendar | `calendars`, `calendar_follows`, `calendar_categories`, `calendar_items`, `calendar_item_overrides`, `calendar_tag_settings` | the only non-public tab data. `calendars` row = person turned it on (`visibility`, `is_active`); signed-in users see every active one, guests only 전체 공개 ones. Items, overrides and tag settings are readable by their owner only; everyone else goes through `calendar_feed(owner)`. Writes own only; column privileges stop a follower accepting themselves |
+
+| notifications | `push_devices` | one row per browser or app that turned them on; own rows only. `push_keys()` (service role only) reads the site's key pair from the Vault |
 
 **Kept-but-unused backends.** These tables have no frontend on this site any
 more, but were deliberately left intact (with their data) rather than dropped:
@@ -341,7 +346,7 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   its bottom is `panelComposer()`; new entries never open a dialog there. A click on a chip shows that day, or opens the entry (`localStorage` `chip-click`); it can be dragged to another day. Keys: T, N, /, ← →, Esc.
 - Choosing the chosen day again moves to the form; phones open the day again. Order is always by hand
   (after ranges and timed entries); there are no other sort modes.
-- Not built: reminders, copying a friend's entry, statistics.
+- Not built: daily reminders (only their groundwork, see 알림), copying a friend's entry, statistics.
 
 ## Phones and the installed app
 
@@ -375,7 +380,8 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   opened with `popup: true` (the day's entries), which stay centred. Other tabs
   still use the older 720px block for their own layout.
 - Installable through `manifest.webmanifest` plus the `apple-*` tags in
-  `index.html`. There is no service worker, so it needs a connection.
+  `index.html`. The service worker (`sw.js`) caches
+  nothing, so it needs a connection.
 - `features/install.js` shows the install steps once per phone or tablet browser
   (`localStorage` `guide-install`) and the usage tips once in the installed app
   (`guide-usage`). The steps depend on the user agent: iOS, Samsung Internet,
@@ -400,6 +406,21 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   installed app: raise `SHELL.number` (and `start_url`) when those change, and
   people with the old one are told how to add it again.
 - Focus rings show only while the keyboard is used (`html.pointing` otherwise).
+
+## 알림
+
+- `lib/push.js` registers a device with its push service and in `push_devices`;
+  `supabase/functions/push` sends; `sw.js` shows. iPhones and iPads allow it only in
+  the installed app, and permission may only be asked for from a press.
+- The registration belongs to the sign-in: `signOut()` ends it, as does any other
+  loss of the session, because messages carry private entries.
+- Never add a `fetch` handler to `sw.js` in passing: the self-update relies on
+  files coming from the server.
+- The function has no build either: change it here, then deploy `index.ts` and
+  `webpush.js` with `verify_jwt` off (it checks the caller itself). It made its key
+  pair on its first call; a new pair would end every registration, and `PUBLIC_KEY`
+  in `lib/push.js` must match it. Moving to another project means taking the pair along.
+- For now only one account sees the setting (`TRIAL` in `features/notifications.js`).
 
 ## 시간표 겹쳐보기 (`features/timetable.js`)
 

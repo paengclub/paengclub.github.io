@@ -3,6 +3,7 @@
 // session; other tabs import getCurrentSession / signInWithGoogle from here.
 import { SESSION_KEY, supabase } from "/supabaseClient.js";
 import { el } from "/lib/dom.js";
+import { turnOff } from "/lib/push.js";
 import { clearSnapshot } from "/lib/snapshot.js";
 
 let currentSession = null;
@@ -40,7 +41,13 @@ export async function signInWithGoogle() {
     if (error) console.error(error.message);
 }
 
+// Notifications carry this person's entries, so the device stops getting them.
+async function endNotifications() {
+    await turnOff().catch((error) => console.error("notifications not ended:", error.message));
+}
+
 export async function signOut() {
+    await endNotifications(); // while the server still knows who asks
     await supabase.auth.signOut();
 }
 
@@ -158,7 +165,10 @@ export async function initAuth(onAuthChange, onProfileClose) {
     if (!currentSession) {
         const { data } = await supabase.auth.getSession();
         currentSession = data.session;
-        if (!currentSession) clearSnapshot();
+        if (!currentSession) {
+            clearSnapshot();
+            endNotifications();
+        }
     }
     renderAuthArea();
     // Enrich the profile (avatar / display name) in the background so it never
@@ -174,6 +184,7 @@ export async function initAuth(onAuthChange, onProfileClose) {
         // Ignore the initial-session replay and periodic token refreshes; only
         // re-render when the signed-in user actually changes (sign in / out).
         if (nextUserId === lastUserId) return;
+        if (lastUserId) endNotifications(); // signed out elsewhere, or someone else now
         lastUserId = nextUserId;
         clearSnapshot();
         currentProfile = null;

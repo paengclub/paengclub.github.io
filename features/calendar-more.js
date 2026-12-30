@@ -6,6 +6,7 @@ import { openPage } from "/app.js";
 import { account, openProfile, signInWithGoogle, signOut } from "/features/auth.js";
 import { icon, openCategories, openFilter, openSharing } from "/features/calendar-forms.js";
 import { canInstall, openInstall, openUsage } from "/features/install.js";
+import { canNotify, openNotifications } from "/features/notifications.js";
 import { openTheme, themeLabel } from "/features/theme.js";
 import { openVersion, updateWaiting } from "/features/update.js";
 import { el } from "/lib/dom.js";
@@ -42,7 +43,8 @@ export function drawMore({ hasCalendar }) {
             hasCalendar ? group("캘린더 설정", [
                 row("카테고리 편집", openCategories),
                 row("캘린더에 표시할 항목", openFilter),
-                row("공개 설정", openSharing)
+                row("공개 설정", openSharing),
+                canNotify() ? row("알림", openNotifications) : null
             ]) : null,
             group("앱", [
                 row("화면 모드", () => openTheme(), themeLabel()),

@@ -11,6 +11,7 @@
 // Exports renderCalendar, cleanupCalendar.
 import { openPage } from "/app.js";
 import { sessionReady, signInWithGoogle } from "/features/auth.js";
+import { canNotify, openNotifications } from "/features/notifications.js";
 import { onUpdateFound, openVersion, updateWaiting } from "/features/update.js";
 import { browseBack, browseBody, browseHead, focusSearch, newBrowse } from "/features/calendar-browse.js";
 import { drawMore } from "/features/calendar-more.js";
@@ -496,6 +497,7 @@ function sideMenu() {
         settings: [
             me && { name: "people", label: "팔로우", note: requests ? `요청 ${requests}` : "", alert: true, active: false, run: () => openFollows(reload) },
             mine && canOpen(me) && { name: "eye", label: "공개 설정", note: VISIBILITY[calendarOf(me).visibility].label, active: false, run: openSharing },
+            canNotify() && { name: "bell", label: "알림", note: "", active: false, run: openNotifications },
             WITH_MOUSE.matches && { name: "pointer", label: "일정 클릭", note: chipOpensEntry() ? "바로 열기" : "날짜 보기", active: false, run: (event) => chooseChipClick(event.currentTarget) },
             { name: "info", label: "버전 정보", note: updateWaiting() ? "업데이트" : VERSION, alert: updateWaiting(), active: false, run: openVersion }
         ].filter(Boolean)
@@ -512,6 +514,7 @@ function openMore(anchor) {
         mine && { label: "카테고리 편집", run: openCategories },
         myId() && { label: "팔로우", note: requests ? `요청 ${requests}` : "", run: () => openFollows(reload) },
         mine && { label: "공개 설정", run: openSharing },
+        canNotify() && { label: "알림", run: openNotifications },
         WITH_MOUSE.matches && { label: "일정 클릭", note: chipOpensEntry() ? "바로 열기" : "날짜 보기", run: () => chooseChipClick(anchor) },
         { label: "버전 정보", note: updateWaiting() ? "업데이트" : VERSION, run: openVersion }
     ]);
