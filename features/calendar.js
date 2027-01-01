@@ -669,7 +669,11 @@ function linesFor(weeks) {
 // Beside the day panel: entries are as large as they can be while a day still shows five
 // in a month of five weeks. Every month has them at that size; one of six weeks shows fewer.
 function lineHeight() {
-    return Math.min(Math.max(Math.floor((gridHeight / 5 - 28) / 5), 19), 25);
+    return Math.min(Math.max(Math.floor((gridHeight / 5 - 28) / 5), 17 + lineGap()), 23 + lineGap());
+}
+
+function lineGap() {
+    return isPhone() ? 2 : 4; // the row-gap of .cal-week
 }
 
 function drawWeeks(shown) {
@@ -694,7 +698,7 @@ function drawMonth() {
     grid.querySelector(`[data-day="${stop}"]`).tabIndex = 0;
 
     const node = el("div", {
-        style: hasPanel() ? `--chip:${lineHeight() - 2}px` : null,
+        style: hasPanel() ? `--chip:${lineHeight() - lineGap()}px` : null,
         class: `cal-month${loading ? " loading" : ""}`, "aria-busy": String(loading), "data-keep": `${month.year}-${month.month}`,
         // the bars turn into the entries by themselves (catchGhosts), so that is a new scene
         "data-scene": `month-${month.year}-${month.month}-${together ? "all" : ownerId}${loading ? "-loading" : ""}`, onkeydown: dayKeys

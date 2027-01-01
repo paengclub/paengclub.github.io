@@ -2776,7 +2776,7 @@ h5.wiki-heading {
     flex: 0 0 auto;
     align-items: center;
     gap: 10px;
-    padding: 16px 18px 8px;
+    padding: 8px 18px 2px;
 }
 
 .cal-title {
@@ -2871,7 +2871,7 @@ h5.wiki-heading {
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    padding: 0 12px 10px;
+    padding: 0 12px 6px;
     overflow: hidden;
     scrollbar-width: thin;
     overscroll-behavior: contain;
@@ -2885,7 +2885,7 @@ h5.wiki-heading {
     display: grid;
     flex: 0 0 auto;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    padding: 6px 0 8px;
+    padding: 4px 0;
     color: var(--cal-weekday);
     background: var(--cal-bg);
     font-size: 12px;
@@ -2898,7 +2898,7 @@ h5.wiki-heading {
 
 /* The month always fits: weeks are equally high, and drawWeeks() shows as many
    entries as they have room for (28px for the date and, on wide screens, --chip and
-   2px for each line, see lineHeight()). */
+   the gap for each line, see lineHeight()). */
 .cal-weeks {
     position: relative;
     display: flex;
@@ -2957,8 +2957,8 @@ h5.wiki-heading {
     flex: 1 1 0;
     min-height: 0;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    grid-template-rows: 26px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
-    row-gap: 2px;
+    grid-template-rows: 24px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
+    row-gap: 4px;
     border-top: 1px solid var(--cal-divider);
     overflow: hidden;
 }
@@ -3136,7 +3136,7 @@ h5.wiki-heading {
 /* grey bars that hop about until the entries arrive (lib/ghosts.js); --date is
    where the first line starts */
 .cal-ghosts {
-    --gap: 2px;
+    --gap: 4px;
     --date: 28px;
     position: absolute;
     inset: 0;
@@ -4872,8 +4872,13 @@ html.has-sheet {
 @media (min-width: 1301px) and (min-device-width: 501px) and (min-device-height: 501px),
     (min-width: 1000px) and (orientation: portrait) and (min-device-width: 501px) and (min-device-height: 501px),
     (hover: hover) and (min-device-width: 901px) and (min-width: 768px) and (orientation: landscape) and (min-device-width: 501px) and (min-device-height: 501px) {
+    /* little above the month, for more in it */
+    .app-nav-inner {
+        padding-block: 6px;
+    }
+
     .app-main:has(.cal-shell, .site-page) {
-        padding-top: 20px;
+        padding-top: 14px;
     }
 
     .cal-shell {
@@ -4896,7 +4901,7 @@ html.has-sheet {
     }
 
     .wide .cal-toolbar {
-        padding: 18px 22px 10px;
+        padding: 8px 22px 2px;
     }
 
     .cal-shell.wide {
