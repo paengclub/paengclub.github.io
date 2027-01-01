@@ -2970,7 +2970,7 @@ h5.wiki-heading {
     justify-content: flex-start;
     align-items: flex-start;
     min-width: 0;
-    padding: 4px 5px;
+    padding: 3px 6px; /* the circle of today stays 3px off the entries */
     border: 0;
     border-radius: 10px;
     color: var(--cal-text);
@@ -2982,8 +2982,8 @@ h5.wiki-heading {
     position: relative;
     display: grid;
     place-items: center;
-    min-width: 24px;
-    height: 24px;
+    min-width: 22px;
+    height: 22px;
     border-radius: 50%;
     line-height: 1;
 }
