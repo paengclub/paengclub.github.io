@@ -34,11 +34,11 @@ import {
 } from "/lib/calendar-core.js";
 import {
     addItems, calendarOf, canOpen, categoriesOf, categoryOf, createCalendar, displayName, endFollow, followChanges, itemsOf, loadBase,
-    loadOwner, markFresh, myFollow, myId, onStoreChange, overdueEntries, overridesOf, patchItems, pendingRequests,
+    loadOwner, markFresh, myFollow, myId, newItems, onStoreChange, overdueEntries, overridesOf, patchItems, pendingRequests,
     personColor, removeItem, requestFollow, saveCalendar, saveCategory, saveOccurrence, saveOrder, setDone, somedayOf, store, useCurrentUser
 } from "/features/calendar-data.js";
 import {
-    VISIBILITY, avatar, deleteEntry, editEntry, failed, followLists, icon, openCategories, openDetail, openFilter, openFollows,
+    VISIBILITY, avatar, deleteEntry, editEntry, failed, followLists, icon, keep, openCategories, openDetail, openFilter, openFollows,
     openSharing, panelComposer, startNewEntry, visibilityOptions
 } from "/features/calendar-forms.js";
 
@@ -793,18 +793,20 @@ async function moveTo(entry, start, end, done) {
         patch([{ item: entry.item, values: { start_date: toDateString(start), end_date: toDateString(end) } }], message);
         return;
     }
-    // one date of a repeat: it leaves the row and becomes an entry of its own
+    // one date of a repeat: it leaves the row and becomes an entry of its own. In that
+    // order, or it could be lost
     try {
-        const [saved] = await addItems([{ ...likeness(entry, start, end), is_done: entry.done }]);
+        const items = newItems([{ ...likeness(entry, start, end), is_done: entry.done }]);
+        await addItems(items);
         try {
             await saveOccurrence(entry, { is_deleted: true });
         } catch (error) {
-            await removeItem(saved);
+            await removeItem(items[0]);
             throw error;
         }
         sayUndo(message, async () => {
             await saveOccurrence(entry, { is_deleted: false });
-            await removeItem(saved);
+            await removeItem(items[0]);
         });
     } catch (error) {
         failed(error);
@@ -813,16 +815,12 @@ async function moveTo(entry, start, end, done) {
     }
 }
 
-async function copyTo(entry, start, end, done) {
-    try {
-        const copy = likeness(entry, start, end);
-        const [saved] = await addItems([{ ...copy, checklist: copy.checklist.map((row) => ({ ...row, id: crypto.randomUUID(), done: false })) }]);
-        sayUndo(`${dayLabel(start)}에 복사했어요`, () => removeItem(saved));
-    } catch (error) {
-        failed(error);
-    } finally {
-        done();
-    }
+function copyTo(entry, start, end, done) {
+    const copy = likeness(entry, start, end);
+    const items = newItems([{ ...copy, checklist: copy.checklist.map((row) => ({ ...row, id: crypto.randomUUID(), done: false })) }]);
+    sayUndo(`${dayLabel(start)}에 복사했어요`, () => removeItem(items[0]));
+    keep(() => addItems(items));
+    done();
 }
 
 // --- entries as cards ---

@@ -338,9 +338,11 @@ Modelled on the Planit app's functions and layout (none of its artwork).
   (`followChanges()`). Nothing about the entries is in the message; the channel's
   name is a hash of an id only the user can see. A device that was asleep loads
   when it comes back.
-- **Show first, save after**: done, order, delete, category and follow changes
-  are drawn at once and put back if the save fails. Only the composer waits, so
-  that typed text is never lost.
+- **Show first, save after**: everything about entries, categories and follows is
+  drawn at once and put back if the save fails. New entries get their id here
+  (`newItems()`). Saves to one entry wait for each other (`inTurn()`), so a change
+  to a new entry arrives after it. What was typed is offered again when it could
+  not be saved (`keep()`), so that it is never lost.
 - **Shadows must not end in a hard edge.** Two things cut them: an opaque
   neighbour painted later (the sticky weekday row, so the toolbar and day panel
   have a higher `z-index`) and a scroller's own box (so lists extend into their

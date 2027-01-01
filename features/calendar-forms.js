@@ -11,7 +11,7 @@ import {
 } from "/lib/calendar-core.js";
 import {
     NO_CATEGORY, PALETTE, SAVE_ERROR, addItems, acceptFollow, calendarOf, categoriesOf, categoryOf, displayName, endFollow,
-    itemsOf, myId, orderCategories, overridesOf, pendingRequests, person, removeCategory, removeItem, saveCalendar, saveCategory,
+    itemsOf, myId, newItems, orderCategories, overridesOf, pendingRequests, person, removeCategory, removeItem, saveCalendar, saveCategory,
     saveItem, saveOccurrence, saveTags, store, tagRow
 } from "/features/calendar-data.js";
 
@@ -67,7 +67,32 @@ export function avatar(id, size = "") {
 
 export function failed(error) {
     console.error(error);
-    toast(SAVE_ERROR, { danger: true });
+    if (unsaved.size) offerAgain(); // don't cover that up
+    else toast(SAVE_ERROR, { danger: true });
+}
+
+// What was typed is on screen already. If it can't be saved it disappears, but
+// stays within reach: until they are used, all such saves are offered again.
+const unsaved = new Set();
+
+export function keep(save) {
+    const user = myId();
+    const again = () => user === myId() && keep(save);
+    save().catch((error) => {
+        console.error(error);
+        unsaved.add(again);
+        offerAgain();
+    });
+}
+
+function offerAgain() {
+    toast(unsaved.size > 1 ? `${unsaved.size}건을 저장하지 못했어요` : "저장하지 못했어요", {
+        danger: true, stay: true, action: "다시 시도", run: () => {
+            const all = [...unsaved];
+            unsaved.clear();
+            all.forEach((again) => again());
+        }
+    });
 }
 
 function section(title, children, note = "") {
@@ -226,7 +251,7 @@ export function openComposer({ day = null, end = day, askCategory = false, onSav
     sheet = openSheet({
         label: options.entry ? "할 일 수정" : "할 일 추가",
         className: `sheet-compose${askCategory ? " picking" : ""}`,
-        guard: async () => !shown || !form.saving() && (form.clean() || confirmSheet("작성 중인 내용을 버릴까요?", "버리기")),
+        guard: async () => !shown || form.clean() || confirmSheet("작성 중인 내용을 버릴까요?", "버리기"),
         draw: (body) => {
             // once the form is there it stays: typed text must survive redraws
             if (!askCategory || shown) return;
@@ -263,24 +288,15 @@ export function panelComposer(onSaved) {
         node.replaceChildren(...form.nodes);
         form.start(false);
     };
-    const fresh = (day, end = day) => {
-        const next = entryForm({ day, end, categoryId: usualCategory(), inline: true }, {
-            smooth,
-            color: (color) => node.style.setProperty("--cat", color),
-            // the next one can be typed while this one is being saved
-            sending: () => {
-                smooth(() => put(fresh(chosen)));
-                form.focus();
-            },
-            // what couldn't be saved comes back, unless something new is being typed
-            failed: () => form.clean() && smooth(() => {
-                form = next;
-                node.replaceChildren(...next.nodes);
-            }),
-            done: (saved) => saved && onSaved(saved)
-        });
-        return next;
-    };
+    const fresh = (day, end = day) => entryForm({ day, end, categoryId: usualCategory(), inline: true }, {
+        smooth,
+        color: (color) => node.style.setProperty("--cat", color),
+        done: (saved) => {
+            smooth(() => put(fresh(chosen)));
+            form.focus();
+            onSaved(saved);
+        }
+    });
 
     return {
         node,
@@ -303,7 +319,8 @@ export function panelComposer(onSaved) {
 }
 
 // The form itself. host: smooth(change) animates a change of its size, color(color)
-// tints it, done(saved) after saving; optional sending(), failed(error), close().
+// tints it, done(shown) once the entry is on screen (it is saved after that); optional
+// close().
 // inline: all categories are laid out instead of being behind a button.
 function entryForm({ entry = null, only = false, day = null, end = day, categoryId = null, move = null, inline = false }, host) {
     const item = entry?.item || null;
@@ -314,7 +331,7 @@ function entryForm({ entry = null, only = false, day = null, end = day, category
         draft.memo = entry.memo;
     }
     let readTime = true; // off once the found time has been dismissed
-    let saving = false;
+    let sent = false;
     const open = { memo: Boolean(draft.memo), checklist: draft.checklist.length > 0, tags: draft.tags.length > 0 };
 
     const title = el("input", {
@@ -375,7 +392,7 @@ function entryForm({ entry = null, only = false, day = null, end = day, category
 
     const drawFound = () => {
         const { title: rest, time } = read();
-        send.disabled = saving || !rest;
+        send.disabled = !rest;
         smooth(() => found.replaceChildren(...(time ? [el("button", {
             type: "button", "data-move": "time", "aria-label": "인식한 시간 취소",
             onclick: () => { readTime = false; drawFound(); title.focus(); }
@@ -438,36 +455,31 @@ function entryForm({ entry = null, only = false, day = null, end = day, category
         }
     };
 
-    const save = async () => {
+    const save = () => {
         const { title: text, time } = read();
-        if (!text || saving) return;
+        if (!text || sent) return;
         if (time && time.end !== null && draft.when === "range") time.end = null; // an end time belongs to the last day
         draft.memo = memo.value;
-        saving = true;
-        send.disabled = true;
-        send.classList.add("busy");
+        sent = true;
         if (!only) lastCategoryId = category; // the next one starts with it
-        host.sending?.();
-        try {
-            let shown = null;
-            if (only) {
-                // null = follow the item, so later edits to it still reach this date
-                await saveOccurrence(entry, {
-                    title: text === item.title ? null : text,
-                    memo: memo.value.trim() === item.memo ? null : memo.value.trim()
-                });
-            } else {
-                const list = valuesFrom(draft, category, text, allTags(), time);
-                const [saved] = item ? [await saveItem(item.id, list[0])] : await addItems(list);
-                shown = saved;
-            }
-            host.done(shown);
-        } catch (error) {
-            saving = false;
-            send.disabled = false;
-            send.classList.remove("busy");
-            host.failed?.();
-            failed(error);
+        if (only) {
+            // null = follow the item, so later edits to it still reach this date
+            const values = {
+                title: text === item.title ? null : text,
+                memo: memo.value.trim() === item.memo ? null : memo.value.trim()
+            };
+            keep(() => saveOccurrence(entry, values));
+            host.done(null);
+            return;
+        }
+        const list = valuesFrom(draft, category, text, allTags(), time);
+        if (item) {
+            keep(() => saveItem(item.id, list[0]));
+            host.done({ ...item, ...list[0] });
+        } else {
+            const items = newItems(list);
+            keep(() => addItems(items));
+            host.done(items[0]);
         }
     };
 
@@ -504,8 +516,7 @@ function entryForm({ entry = null, only = false, day = null, end = day, category
             title.setSelectionRange(title.value.length, title.value.length);
         },
         redraw: drawParts,
-        clean: () => snapshot() === first,
-        saving: () => saving,
+        clean: () => sent || snapshot() === first,
         setCategory(id) { category = id; },
         // Moves an entry that is still on day `from`; false when other dates were chosen.
         moveFrom(from, to, last = to) {

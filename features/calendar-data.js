@@ -206,6 +206,7 @@ export async function loadBase(attempt = 0) {
 export async function loadOwner(id) {
     const user = store.user;
     for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (id === user) await allSaved(); // or what is on its way would be missing
         const before = writes;
         const loaded = id === user ? await loadMine() : await loadFeed(id);
         if (user !== myId() || user !== store.user) return false;
@@ -332,23 +333,39 @@ async function write(query) {
     }
 }
 
-// Saves to one entry run one after another, so quick taps end in the last state.
+// Everything is shown first and saved after. Saves that share a key (the id of an
+// entry, mostly) go to the server one after another: a change to a new entry waits
+// until that has arrived, and quick taps end in the last state.
 const queues = new Map();
-function inTurn(key, task) {
-    const next = (queues.get(key) || Promise.resolve()).catch(() => {}).then(task);
-    queues.set(key, next);
+function inTurn(keys, task) {
+    const all = [keys].flat();
+    const next = Promise.allSettled(all.map((key) => queues.get(key))).then(task);
+    for (const key of all) queues.set(key, next);
+    const done = () => all.forEach((key) => queues.get(key) === next && queues.delete(key));
+    next.then(done, done);
     return next;
+}
+
+// Until then the server knows less than the screen.
+async function allSaved() {
+    while (queues.size) await Promise.allSettled([...queues.values()]);
+}
+
+function ownItem(id) {
+    return itemsOf(myId()).find((row) => row.id === id);
 }
 
 function putItem(item) {
     const own = mine();
+    if (!own) return; // signed out meanwhile
     const known = own.items.some((row) => row.id === item.id);
     // in its own place, or lists would swap it with its neighbours
     own.items = known ? own.items.map((row) => (row.id === item.id ? item : row)) : [...own.items, item];
 }
 
 function putOverride(row) {
-    const { overrides } = mine();
+    const overrides = mine()?.overrides;
+    if (!overrides) return;
     if (!overrides.has(row.item_id)) overrides.set(row.item_id, new Map());
     overrides.get(row.item_id).set(row.occurrence_date, row);
 }
@@ -357,49 +374,72 @@ export function nextSort() {
     return Math.max(0, ...itemsOf(myId()).map((item) => item.sort_order)) + 1;
 }
 
-// One item per values object; they all go in or none do.
-export async function addItems(list) {
+// Complete rows for new entries, one per values object. The ids are made here, so
+// that an entry can be used, and saved a second time, before the server answers.
+export function newItems(list) {
     const first = nextSort();
-    const saved = await write(supabase.from("calendar_items")
-        .insert(list.map((values, index) => ({ ...values, user_id: myId(), sort_order: first + index })))
-        .select(ITEM_COLUMNS));
-    saved.forEach(putItem);
+    const blank = { memo: "", tags: [], is_done: false, checklist: [], user_id: myId(), created_at: new Date().toISOString() };
+    return list.map((values, index) => {
+        const row = { ...blank, ...values, id: crypto.randomUUID(), sort_order: first + index };
+        return Object.fromEntries(ITEM_COLUMNS.split(", ").map((column) => [column, row[column] ?? null]));
+    });
+}
+
+const refused = new Set(); // ids of new entries that didn't get through
+
+// They all go in or none do.
+export async function addItems(items) {
+    const ids = items.map((item) => item.id);
+    items.forEach(putItem);
     notify();
-    return saved;
+    try {
+        const saved = await inTurn(ids, () => insertItems(items));
+        ids.forEach((id) => refused.delete(id));
+        for (const { id, created_at } of saved) if (ownItem(id)) putItem({ ...ownItem(id), created_at });
+    } catch (error) {
+        ids.forEach((id) => refused.add(id));
+        const own = mine();
+        if (!own?.items.some((row) => ids.includes(row.id))) return; // deleted meanwhile, or signed out
+        own.items = own.items.filter((row) => !ids.includes(row.id));
+        notify();
+        throw error;
+    }
+}
+
+async function insertItems(items) {
+    try {
+        return await write(supabase.from("calendar_items").insert(items.map(({ created_at: unused, ...row }) => row)).select("id, created_at"));
+    } catch (error) {
+        if (error.code !== "23505") throw error;
+        return []; // they are there: only the answer to the first try was lost
+    }
 }
 
 export async function saveItem(id, values) {
-    const [saved] = await write(supabase.from("calendar_items").update(values).eq("id", id).select(ITEM_COLUMNS));
-    putItem(saved);
-    notify();
-    return saved;
+    await patchItems([{ item: ownItem(id) || { id }, values }]);
 }
 
 // Changes one date of a repeating item and leaves the others alone.
 export async function saveOccurrence(entry, values) {
-    if ("is_deleted" in values) return await hideOccurrence(entry, values);
-    const [saved] = await write(supabase.from("calendar_item_overrides")
-        .upsert({ item_id: entry.item.id, occurrence_date: entry.date, ...values }, { onConflict: "item_id,occurrence_date" })
-        .select(OVERRIDE_COLUMNS));
-    putOverride(saved);
-    notify();
-}
-
-// Deleting shows at once, and comes back if it could not be saved.
-async function hideOccurrence(entry, values) {
     const { id } = entry.item;
-    const before = overridesOf(myId()).get(id)?.get(entry.date);
-    putOverride({ item_id: id, occurrence_date: entry.date, title: null, memo: null, sort_order: null, is_done: false, ...before, ...values });
+    const current = () => overridesOf(myId()).get(id)?.get(entry.date)
+        || { item_id: id, occurrence_date: entry.date, title: null, memo: null, sort_order: null, is_done: false, is_deleted: false };
+    const before = current();
+    putOverride({ ...before, ...values });
     notify();
     try {
-        await write(supabase.from("calendar_item_overrides")
-            .upsert({ item_id: id, occurrence_date: entry.date, ...values }, { onConflict: "item_id,occurrence_date" }).select("item_id"));
+        await inTurn(id, () => write(supabase.from("calendar_item_overrides")
+            .upsert({ item_id: id, occurrence_date: entry.date, ...values }, { onConflict: "item_id,occurrence_date" }).select("item_id")));
     } catch (error) {
-        if (before) putOverride(before);
-        else mine()?.overrides.get(id)?.delete(entry.date);
+        putOverride({ ...current(), ...valuesOf(before, values) });
         notify();
         throw error;
     }
+}
+
+// What `row` has for the keys of `values`.
+function valuesOf(row, values) {
+    return Object.fromEntries(Object.keys(values).map((key) => [key, row[key]]));
 }
 
 const wanted = new Map(); // entry key -> the done state last asked for
@@ -411,7 +451,7 @@ export async function setDone(entry, done) {
                 || { item_id: entry.item.id, occurrence_date: entry.date, title: null, memo: null, sort_order: null, is_deleted: false };
             putOverride({ ...row, is_done: value });
         } else {
-            const item = itemsOf(myId()).find((row) => row.id === entry.item.id);
+            const item = ownItem(entry.item.id);
             if (item) putItem({ ...item, is_done: value });
         }
         notify();
@@ -419,7 +459,7 @@ export async function setDone(entry, done) {
     wanted.set(entry.key, done);
     show(done); // at once; put back below if the save fails
     try {
-        await inTurn(entry.key, () => write(entry.date
+        await inTurn(entry.item.id, () => write(entry.date
             ? supabase.from("calendar_item_overrides")
                 .upsert({ item_id: entry.item.id, occurrence_date: entry.date, is_done: done }, { onConflict: "item_id,occurrence_date" }).select("item_id")
             : supabase.from("calendar_items").update({ is_done: done }).eq("id", entry.item.id).select("id")));
@@ -430,53 +470,61 @@ export async function setDone(entry, done) {
 }
 
 // Returns a function that puts everything back.
-export async function removeItem(item) {
-    const changes = [...(overridesOf(myId()).get(item.id)?.values() || [])];
+export async function removeItem({ id }) {
+    const item = ownItem(id);
     const own = mine();
-    own.items = own.items.filter((row) => row.id !== item.id);
-    own.overrides.delete(item.id);
+    if (!item) return async () => {};
+    const changes = [...(own.overrides.get(id)?.values() || [])];
+    own.items = own.items.filter((row) => row.id !== id);
+    own.overrides.delete(id);
     notify(); // gone at once; back below if the server refuses
     try {
-        await write(supabase.from("calendar_items").delete().eq("id", item.id).select("id"));
+        await inTurn(id, () => write(supabase.from("calendar_items").delete().eq("id", id).select("id")));
     } catch (error) {
-        if (mine()) {
+        if (!refused.has(id)) { // else it never was there
             putItem(item);
             changes.forEach(putOverride);
             notify();
+            throw error;
         }
-        throw error;
     }
     return async () => {
-        const { created_at: unused, ...row } = item;
         // its category may be gone altogether in the meantime
-        if (!store.categories.some((category) => category.id === row.category_id)) row.category_id = null;
-        const [saved] = await write(supabase.from("calendar_items").insert(row).select(ITEM_COLUMNS));
-        if (changes.length) await write(supabase.from("calendar_item_overrides").insert(changes).select("item_id"));
-        putItem(saved);
+        const known = store.categories.some((category) => category.id === item.category_id);
         changes.forEach(putOverride);
-        notify();
+        await addItems([known ? item : { ...item, category_id: null }]);
+        if (changes.length) await inTurn(id, () => write(supabase.from("calendar_item_overrides").insert(changes).select("item_id")));
     };
 }
 
-// Applies many small updates; returns a function that restores the old values.
+// Changes one or many; returns a function that restores the old values.
 export async function patchItems(patches) {
-    const old = patches.map(({ item, values }) => ({
-        item,
-        values: Object.fromEntries(Object.keys(values).map((key) => [key, item[key]]))
-    }));
+    const old = patches.map(({ item, values }) => ({ item, values: valuesOf(item, values) }));
     const run = async (list) => {
-        const before = list.map(({ item }) => itemsOf(myId()).find((row) => row.id === item.id));
-        list.forEach(({ values }, index) => before[index] && putItem({ ...before[index], ...values }));
+        const saves = list.map(({ item, values }) => patchItem(item.id, values));
         notify();
-        const results = await Promise.allSettled(list.map(({ item, values }) => write(
-            supabase.from("calendar_items").update(values).eq("id", item.id).select(ITEM_COLUMNS))));
+        const results = await Promise.allSettled(saves);
         if (results.every((result) => result.status === "fulfilled")) return;
-        results.forEach((result, index) => result.status === "rejected" && before[index] && mine() && putItem(before[index]));
         notify();
         throw new Error(SAVE_ERROR);
     };
     await run(patches);
     return () => run(old);
+}
+
+// Both times the caller calls notify().
+async function patchItem(id, values) {
+    const before = ownItem(id);
+    if (before) putItem({ ...before, ...values });
+    try {
+        await inTurn(id, () => write(supabase.from("calendar_items").update(values).eq("id", id).select("id")));
+    } catch (error) {
+        const now = ownItem(id);
+        // what was changed again meanwhile stays
+        const ours = Object.fromEntries(Object.entries(values).filter(([key, value]) => now?.[key] === value));
+        if (before && now) putItem({ ...now, ...valuesOf(before, ours) });
+        throw error;
+    }
 }
 
 // Saves a hand-made order. Entries keep the block of numbers they already hold.
@@ -491,7 +539,7 @@ export async function saveOrder(entries) {
                     || { item_id: entry.item.id, occurrence_date: entry.date, title: null, memo: null, is_done: false, is_deleted: false };
                 putOverride({ ...row, sort_order: sort });
             } else {
-                const item = itemsOf(myId()).find((row) => row.id === entry.item.id);
+                const item = ownItem(entry.item.id);
                 if (item) putItem({ ...item, sort_order: sort });
             }
         }
@@ -499,7 +547,7 @@ export async function saveOrder(entries) {
     };
     show(moved);
     try {
-        await inTurn("order", () => Promise.all(moved.map(({ entry, sort }) => write(entry.date
+        await inTurn(moved.map(({ entry }) => entry.item.id), () => Promise.all(moved.map(({ entry, sort }) => write(entry.date
             ? supabase.from("calendar_item_overrides")
                 .upsert({ item_id: entry.item.id, occurrence_date: entry.date, sort_order: sort }, { onConflict: "item_id,occurrence_date" }).select("item_id")
             : supabase.from("calendar_items").update({ sort_order: sort }).eq("id", entry.item.id).select("id")))));
