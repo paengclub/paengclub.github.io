@@ -2897,8 +2897,8 @@ h5.wiki-heading {
 }
 
 /* The month always fits: weeks are equally high, and drawWeeks() shows as many
-   entries as they have room for (30px for the date and, on wide screens, --chip and
-   3px for each line, see lineFor()). */
+   entries as they have room for (28px for the date and, on wide screens, --chip and
+   2px for each line, see lineFor()). */
 .cal-weeks {
     position: relative;
     display: flex;
@@ -2958,7 +2958,7 @@ h5.wiki-heading {
     min-height: 0;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     grid-template-rows: 26px repeat(var(--rows), var(--chip)) minmax(0, 1fr);
-    row-gap: 3px;
+    row-gap: 2px;
     border-top: 1px solid var(--cal-divider);
     overflow: hidden;
 }
@@ -3135,8 +3135,8 @@ h5.wiki-heading {
 /* grey bars that hop about until the entries arrive (lib/ghosts.js); --date is
    where the first line starts */
 .cal-ghosts {
-    --gap: 3px;
-    --date: 30px;
+    --gap: 2px;
+    --date: 28px;
     position: absolute;
     inset: 0;
     overflow: hidden;
