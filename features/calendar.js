@@ -662,13 +662,14 @@ function drawWeek(week, entries, shown, lines) {
 // The month never scrolls: every week is equally high and shows what fits. The
 // numbers are those of .cal-week in style.css: the date, then line by line.
 function linesFor(weeks) {
-    const [date, line] = hasPanel() ? [28, lineFor(weeks)] : ROOMY.matches ? [31, 25] : [24, 21];
+    const [date, line] = hasPanel() ? [28, lineHeight()] : ROOMY.matches ? [31, 25] : [24, 21];
     return Math.max(Math.floor((gridHeight / weeks.length - date) / line), 1);
 }
 
-// Beside the day panel: entries are as large as they can be while a day still shows five.
-function lineFor(weeks) {
-    return Math.min(Math.max(Math.floor((gridHeight / weeks.length - 28) / 5), 19), 25);
+// Beside the day panel: entries are as large as they can be while a day still shows five
+// in a month of five weeks. Every month has them at that size; one of six weeks shows fewer.
+function lineHeight() {
+    return Math.min(Math.max(Math.floor((gridHeight / 5 - 28) / 5), 19), 25);
 }
 
 function drawWeeks(shown) {
@@ -693,7 +694,7 @@ function drawMonth() {
     grid.querySelector(`[data-day="${stop}"]`).tabIndex = 0;
 
     const node = el("div", {
-        style: hasPanel() ? `--chip:${lineFor(weeks) - 2}px` : null,
+        style: hasPanel() ? `--chip:${lineHeight() - 2}px` : null,
         class: `cal-month${loading ? " loading" : ""}`, "aria-busy": String(loading), "data-keep": `${month.year}-${month.month}`,
         // the bars turn into the entries by themselves (catchGhosts), so that is a new scene
         "data-scene": `month-${month.year}-${month.month}-${together ? "all" : ownerId}${loading ? "-loading" : ""}`, onkeydown: dayKeys
